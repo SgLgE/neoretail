@@ -1,7 +1,7 @@
 """Écriture Delta Lake idempotente dans les zones Bronze/Silver/Gold."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pandas as pd
 import pyarrow as pa
@@ -15,7 +15,7 @@ def add_ingestion_metadata(df: pd.DataFrame, source: str, ingest_date: str) -> p
     out = df.copy()
     out["_source"] = source
     out["_ingest_date"] = ingest_date
-    out["_ingested_at"] = datetime.now(timezone.utc).isoformat()
+    out["_ingested_at"] = datetime.now(UTC).isoformat()
     return out
 
 

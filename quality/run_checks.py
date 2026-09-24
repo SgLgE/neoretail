@@ -17,7 +17,7 @@ import glob
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import duckdb
 import great_expectations as gx
@@ -53,7 +53,7 @@ def check_forbidden_columns(contract: dict, df_columns: list[str]) -> list[str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ds", default=datetime.now(timezone.utc).date().isoformat())
+    ap.add_argument("--ds", default=datetime.now(UTC).date().isoformat())
     ap.add_argument("--warehouse", default=os.getenv("DUCKDB_PATH", "/opt/lake/warehouse_dev.duckdb"))
     ap.add_argument("--contracts", default=os.path.join(HERE, "contracts"))
     args = ap.parse_args()
@@ -62,7 +62,7 @@ def main() -> int:
     datasource = context.data_sources.add_or_update_pandas(name="warehouse")
     con = duckdb.connect(args.warehouse, read_only=True)
 
-    summary = {"ds": args.ds, "run_at": datetime.now(timezone.utc).isoformat(), "datasets": []}
+    summary = {"ds": args.ds, "run_at": datetime.now(UTC).isoformat(), "datasets": []}
     all_ok = True
 
     for path in sorted(glob.glob(os.path.join(args.contracts, "*.yml"))):
@@ -110,7 +110,8 @@ def main() -> int:
         "select table_name from information_schema.tables where table_schema = 'gold'").fetchall()}
     covered = {d["dataset"].split(".")[1] for d in summary["datasets"]}
     summary["gold_coverage"] = round(len(covered & gold_tables) / max(len(gold_tables), 1), 3)
-    print(f"Couverture contrats sur Gold : {summary['gold_coverage']:.0%} ({len(covered & gold_tables)}/{len(gold_tables)})")
+    n_cov = len(covered & gold_tables)
+    print(f"Couverture contrats sur Gold : {summary['gold_coverage']:.0%} ({n_cov}/{len(gold_tables)})")
     print("  (les tests dbt couvrent aussi Gold : voir `dbt test`)")
 
     context.build_data_docs()

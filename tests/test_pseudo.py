@@ -1,5 +1,6 @@
-from neoretail.pseudo import pseudonymize_columns, pseudonymize_value
 import pandas as pd
+
+from neoretail.pseudo import pseudonymize_columns, pseudonymize_value
 
 
 def test_pseudonymize_is_deterministic_and_normalized():

@@ -13,7 +13,7 @@ import json
 import os
 import signal
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pandas as pd
 from confluent_kafka import Consumer, KafkaError, Producer, TopicPartition
@@ -59,7 +59,7 @@ def to_bronze_df(events: list[dict]) -> pd.DataFrame:
     df = pd.DataFrame(events)
     df["customer_id_hash"] = df.pop("customer_id").map(pseudonymize_value)
     df["event_date"] = df["event_ts"].str[:10]
-    df["_ingested_at"] = datetime.now(timezone.utc).isoformat()
+    df["_ingested_at"] = datetime.now(UTC).isoformat()
     df["_source"] = TOPIC
     return df.astype({c: "string" for c in df.columns})
 

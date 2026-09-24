@@ -6,3 +6,10 @@ testpaths = ["tests"]
 line-length = 120
 target-version = "py311"
 extend-exclude = ["dbt/target", "dbt/dbt_packages"]
+
+[tool.ruff.lint]
+# Règles explicites : le résultat ne change pas selon la version de ruff
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["neoretail", "features", "producer", "consumer"]

@@ -13,7 +13,7 @@ import os
 import random
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from confluent_kafka import Producer
 
@@ -33,7 +33,7 @@ def session_events(n_products: int = 500, n_customers: int = 5000):
         yield {
             "event_id": str(uuid.uuid4()),
             "event_type": event_type,
-            "event_ts": datetime.now(timezone.utc).isoformat(),
+            "event_ts": datetime.now(UTC).isoformat(),
             "session_id": session_id,
             "customer_id": customer_id,
             "product_id": product_id if event_type != "page_view" else None,

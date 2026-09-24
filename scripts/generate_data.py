@@ -95,7 +95,7 @@ def gen_pos_day(rng, d, products, customers, stores, base_tickets=900, anomaly_r
     rows = []
     n_tickets = int(rng.poisson(base_tickets * daily_factor(d)))
     prod_ids = products["product_id"].to_numpy()
-    prices = dict(zip(products["product_id"], products["unit_price"]))
+    prices = dict(zip(products["product_id"], products["unit_price"], strict=True))
     popularity = rng.dirichlet(np.ones(len(prod_ids)) * 0.3)
     for t in range(n_tickets):
         ticket_id = f"T{d:%Y%m%d}-{t:05d}"

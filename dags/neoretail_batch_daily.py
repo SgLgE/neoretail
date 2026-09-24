@@ -63,7 +63,10 @@ def neoretail_batch_daily():
     # build = run + test : un test dbt en échec bloque la publication Gold
     dbt_build = BashOperator(
         task_id="dbt_build",
-        bash_command=f"{DBT} build --target {{{{ var.value.get('dbt_target', 'dev') }}}} --vars '{{run_date: {{{{ ds }}}}}}'",
+        bash_command=(
+            f"{DBT} build --target {{{{ var.value.get('dbt_target', 'dev') }}}}"
+            " --vars '{run_date: {{ ds }}}'"
+        ),
     )
 
     quality = BashOperator(

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import argparse
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import duckdb
 import mlflow
@@ -50,7 +50,7 @@ def main():
 
     out = pd.concat(preds)
     out["model_uri"] = model_uri
-    out["predicted_at"] = datetime.now(timezone.utc).isoformat()
+    out["predicted_at"] = datetime.now(UTC).isoformat()
 
     with duckdb.connect(args.warehouse) as con:
         con.sql("create schema if not exists gold")

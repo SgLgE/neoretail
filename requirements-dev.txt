@@ -3,4 +3,4 @@
 confluent-kafka>=2.5
 prometheus_client
 pytest
-ruff
+ruff==0.16.8
