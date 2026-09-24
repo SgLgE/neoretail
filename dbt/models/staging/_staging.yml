@@ -1,0 +1,27 @@
+version: 2
+models:
+  - name: stg_pos_sales
+    description: Ventes POS typées, 1 ligne par sale_id (dédoublonnées).
+    columns:
+      - name: sale_id
+        data_tests: [unique, not_null]
+      - name: store_id
+        data_tests: [not_null]
+  - name: stg_clickstream
+    description: Événements web dédoublonnés par event_id.
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: event_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [page_view, product_view, add_to_cart, checkout, purchase]
+  - name: stg_products
+    columns:
+      - name: product_id
+        data_tests: [unique, not_null]
+  - name: stg_customers
+    columns:
+      - name: customer_id
+        data_tests: [unique, not_null]

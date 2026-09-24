@@ -1,0 +1,215 @@
+# NeoRetail — plateforme data locale (lakehouse Bronze/Silver/Gold)
+# Démarrage : make up   |   UIs : voir README.md
+# Profils : core (toujours) + streaming, bi, obs — `make up` lance tout.
+
+x-airflow-common: &airflow-common
+  build: ./infra/airflow
+  image: neoretail/airflow:local
+  env_file: .env
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/airflow
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-}
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__METRICS__STATSD_ON: "true"
+    AIRFLOW__METRICS__STATSD_HOST: statsd-exporter
+    AIRFLOW__METRICS__STATSD_PORT: "9125"
+    PYTHONPATH: /opt/airflow/src
+    RAW_DATA_DIR: /opt/airflow/data/raw
+    S3_ENDPOINT: http://minio:9000
+    S3_ENDPOINT_HOST: minio:9000
+    DUCKDB_PATH: /opt/lake/warehouse_${DBT_TARGET:-dev}.duckdb
+    DBT_PROFILES_DIR: /opt/airflow/dbt
+    MLFLOW_TRACKING_URI: http://mlflow:5000
+    SERVING_DB_URL: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/serving
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./src:/opt/airflow/src
+    - ./dbt:/opt/airflow/dbt
+    - ./quality:/opt/airflow/quality
+    - ./ml:/opt/airflow/ml
+    - ./bi:/opt/airflow/bi
+    - ./data:/opt/airflow/data
+    - warehouse:/opt/lake
+  user: "${AIRFLOW_UID:-50000}:0"
+  depends_on:
+    postgres: {condition: service_healthy}
+    minio-init: {condition: service_completed_successfully}
+
+services:
+  # ---------- Stockage ----------
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 5s
+      retries: 10
+    ports: ["5432:5432"]
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes: [minio-data:/data]
+    ports: ["9000:9000", "9001:9001"]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      retries: 10
+
+  minio-init:   # crée le bucket du lakehouse (zones bronze/ silver/ gold/ = préfixes)
+    image: minio/mc:latest
+    depends_on: {minio: {condition: service_healthy}}
+    entrypoint: >
+      /bin/sh -c "mc alias set local http://minio:9000 $${MINIO_ROOT_USER} $${MINIO_ROOT_PASSWORD} &&
+                  mc mb --ignore-existing local/lakehouse && echo bucket ok"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+
+  # ---------- Orchestration ----------
+  airflow-init:   # migration DB + création admin + droits sur le volume warehouse (pattern officiel Airflow)
+    <<: *airflow-common
+    user: "0:0"
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        mkdir -p /opt/lake && chown -R "${AIRFLOW_UID:-50000}:0" /opt/lake &&
+        exec /entrypoint airflow version
+    environment:
+      <<: *airflow-env
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: ${AIRFLOW_ADMIN_USER:-admin}
+      _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-admin}
+    restart: "no"
+
+  airflow-webserver:
+    <<: *airflow-common
+    command: webserver
+    ports: ["8080:8080"]
+    depends_on:
+      airflow-init: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 15s
+      retries: 10
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    ports: ["8081:8081"]   # dbt docs (make dbt-docs)
+    depends_on:
+      airflow-init: {condition: service_completed_successfully}
+
+  # ---------- Streaming ----------
+  redpanda:
+    image: redpandadata/redpanda:v24.2.7
+    profiles: [streaming]
+    command:
+      - redpanda start --mode dev-container --smp 1 --memory 1G
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr internal://redpanda:9092,external://localhost:19092
+    ports: ["19092:19092", "9644:9644"]
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health", "--exit-when-healthy"]
+      interval: 5s
+      retries: 20
+
+  redpanda-init:   # topics : 3 partitions, rétention 7 jours ; DLQ séparée
+    image: redpandadata/redpanda:v24.2.7
+    profiles: [streaming]
+    depends_on: {redpanda: {condition: service_healthy}}
+    entrypoint: >
+      /bin/sh -c "rpk topic create ${CLICKSTREAM_TOPIC:-clickstream.events.v1} -p 3 -c retention.ms=604800000 -X brokers=redpanda:9092 || true;
+                  rpk topic create clickstream.events.dlq -p 1 -X brokers=redpanda:9092 || true"
+
+  redpanda-console:
+    image: redpandadata/console:v2.7.2
+    profiles: [streaming]
+    environment: {KAFKA_BROKERS: redpanda:9092}
+    ports: ["8088:8080"]
+    depends_on: {redpanda: {condition: service_healthy}}
+
+  producer:
+    build: {context: ., dockerfile: infra/streaming/Dockerfile}
+    image: neoretail/streaming:local
+    profiles: [streaming]
+    command: ["python", "producer.py", "--rate", "${PRODUCER_RATE:-20}"]
+    environment:
+      KAFKA_BOOTSTRAP: redpanda:9092
+      CLICKSTREAM_TOPIC: ${CLICKSTREAM_TOPIC:-clickstream.events.v1}
+    depends_on: {redpanda-init: {condition: service_completed_successfully}}
+    restart: unless-stopped
+
+  consumer:
+    image: neoretail/streaming:local
+    profiles: [streaming]
+    env_file: .env
+    environment:
+      KAFKA_BOOTSTRAP: redpanda:9092
+      S3_ENDPOINT: http://minio:9000
+    depends_on:
+      redpanda-init: {condition: service_completed_successfully}
+      minio-init: {condition: service_completed_successfully}
+      producer: {condition: service_started}
+    ports: ["8000:8000"]
+    restart: unless-stopped
+
+  # ---------- ML ----------
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.1.0
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --serve-artifacts --artifacts-destination /mlflow/artifacts
+    volumes: [mlflow-data:/mlflow]
+    ports: ["5000:5000"]
+
+  # ---------- BI ----------
+  metabase:
+    image: metabase/metabase:v0.52.4
+    profiles: [bi]
+    ports: ["3000:3000"]
+    depends_on: {postgres: {condition: service_healthy}}
+
+  # ---------- Observabilité ----------
+  statsd-exporter:
+    image: prom/statsd-exporter:v0.27.2
+    profiles: [obs]
+    command: ["--statsd.mapping-config=/tmp/mapping.yml"]
+    volumes: [./infra/prometheus/statsd_mapping.yml:/tmp/mapping.yml:ro]
+    ports: ["9102:9102"]
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    profiles: [obs]
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports: ["9090:9090"]
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    profiles: [obs]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    volumes: [./infra/grafana/provisioning:/etc/grafana/provisioning:ro]
+    ports: ["3001:3000"]
+    depends_on: [prometheus]
+
+volumes:
+  pg-data:
+  minio-data:
+  mlflow-data:
+  warehouse:

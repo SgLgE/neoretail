@@ -1,0 +1,8 @@
+mappings:
+  - match: "airflow.dagrun.duration.success.*"
+    name: "airflow_dagrun_duration_success"
+    labels: {dag_id: "$1"}
+  - match: "airflow.ti_failures"
+    name: "airflow_ti_failures"
+  - match: "airflow.ti_successes"
+    name: "airflow_ti_successes"

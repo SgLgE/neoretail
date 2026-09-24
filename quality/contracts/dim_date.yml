@@ -1,0 +1,9 @@
+contract_version: 1.0.0
+dataset: gold.dim_date
+owner: equipe-data@neoretail.local
+description: Calendrier (Type 0).
+consumers: [bi, ml.demand_forecast]
+columns:
+  - {name: date_key,    type: integer, required: true, unique: true}
+  - {name: day_of_week, type: integer, required: true, min: 1, max: 7}
+  - {name: quarter,     type: integer, required: true, min: 1, max: 4}

@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: neoretail
+    folder: NeoRetail
+    type: file
+    options: {path: /etc/grafana/provisioning/dashboards}

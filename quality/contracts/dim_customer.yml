@@ -1,0 +1,13 @@
+contract_version: 1.0.0
+dataset: gold.dim_customer
+owner: equipe-data@neoretail.local
+description: Dimension client pseudonymisée. Aucune donnée directement identifiante.
+consumers: [bi.dashboard_ventes]
+pii: pseudonymized   # email -> HMAC-SHA256 ; nom/prénom/téléphone exclus de Gold
+columns:
+  - {name: customer_key, type: string, required: true, unique: true}
+  - {name: customer_id,  type: string, required: true, unique: true}
+  - {name: email_hash,   type: string, required: false, regex: "^[0-9a-f]{64}$"}
+  - {name: loyalty_tier, type: string, required: true, allowed: [none, silver, gold, platinum]}
+  - {name: age_band,     type: string, required: true, allowed: ["18-24", "25-34", "35-49", "50-64", "65+", unknown]}
+forbidden_columns: [email, phone, first_name, last_name, birth_date]

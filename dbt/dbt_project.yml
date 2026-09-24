@@ -1,0 +1,27 @@
+name: neoretail
+version: "0.1.0"
+config-version: 2
+profile: neoretail
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  run_date: null   # passé par Airflow : --vars '{run_date: 2026-09-01}'
+
+models:
+  neoretail:
+    +persist_docs: {relation: true, columns: true}
+    staging:        # Silver : typé, nettoyé, dédoublonné
+      +schema: silver
+      +materialized: table
+    intermediate:   # Silver : règles métier / enrichissements
+      +schema: silver
+      +materialized: table
+    marts:          # Gold : schéma en étoile prêt BI
+      +schema: gold
+      +materialized: table

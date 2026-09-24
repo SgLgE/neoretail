@@ -1,0 +1,9 @@
+contract_version: 1.0.0
+dataset: gold.dim_store
+owner: equipe-data@neoretail.local
+description: Dimension magasin (SCD1).
+consumers: [bi.dashboard_ventes]
+columns:
+  - {name: store_key, type: string, required: true, unique: true}
+  - {name: store_id,  type: string, required: true, unique: true, regex: "^S[0-9]{3}$"}
+  - {name: surface_m2, type: integer, required: true, min: 50}

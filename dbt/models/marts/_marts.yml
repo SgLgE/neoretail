@@ -1,0 +1,58 @@
+version: 2
+models:
+  - name: dim_product
+    description: Dimension produit (hiérarchie produit -> sous-catégorie -> catégorie).
+    columns:
+      - name: product_key
+        data_tests: [unique, not_null]
+  - name: dim_store
+    columns:
+      - name: store_key
+        data_tests: [unique, not_null]
+  - name: dim_customer
+    description: Dimension client pseudonymisée (tranche d'âge, département). Membre UNKNOWN pour les ventes anonymes.
+    columns:
+      - name: customer_key
+        data_tests: [unique, not_null]
+  - name: dim_date
+    columns:
+      - name: date_key
+        data_tests: [unique, not_null]
+  - name: fct_sales
+    description: "Grain : ligne de vente. Mesures : quantity, net_amount, margin_amount."
+    columns:
+      - name: sale_id
+        data_tests: [unique, not_null]
+      - name: product_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_product'), field: product_key}
+      - name: store_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_store'), field: store_key}
+      - name: customer_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_customer'), field: customer_key}
+      - name: date_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+      - name: quantity
+        data_tests: [not_null]
+  - name: fct_returns
+    columns:
+      - name: return_id
+        data_tests: [unique, not_null]
+  - name: fct_inventory_daily
+    description: "Grain : magasin x produit x jour."
+  - name: fct_web_sessions
+    columns:
+      - name: session_id
+        data_tests: [unique, not_null]
+  - name: kpi_daily
+    description: KPIs quotidiens (CA, marge, panier moyen, rupture, conversion) pour le dashboard.
+    columns:
+      - name: date_day
+        data_tests: [unique, not_null]

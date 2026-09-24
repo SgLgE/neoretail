@@ -1,0 +1,11 @@
+contract_version: 1.0.0
+dataset: gold.kpi_daily
+owner: equipe-data@neoretail.local
+description: KPIs quotidiens pour le dashboard.
+consumers: [bi.dashboard_direction]
+columns:
+  - {name: date_day,      type: date,    required: true, unique: true}
+  - {name: revenue,       type: decimal, required: true, min: 0}
+  - {name: margin_rate,   type: double,  required: true, min: 0, max: 1}
+  - {name: stockout_rate, type: double,  required: false, min: 0, max: 1}
+  - {name: conversion_rate, type: double, required: false, min: 0, max: 1}

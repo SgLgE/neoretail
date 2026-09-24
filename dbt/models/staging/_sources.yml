@@ -1,0 +1,31 @@
+version: 2
+
+# Sources Bronze = tables Delta écrites par Airflow (batch) et le consumer Kafka (streaming)
+sources:
+  - name: bronze
+    meta:
+      # Par défaut : lecture Delta. Surcharge possible (ex. CI hors-ligne) :
+      #   --vars '{bronze_reader: read_parquet, bronze_suffix: "/*.parquet"}'
+      external_location: "{{ var('bronze_reader', 'delta_scan') }}('{{ env_var('LAKE_ROOT', './.lake') }}/bronze/{name}{{ var('bronze_suffix', '') }}')"
+    freshness:
+      warn_after: {count: 26, period: hour}
+      error_after: {count: 50, period: hour}
+    loaded_at_field: "cast(_ingested_at as timestamp)"
+    tables:
+      - name: pos_sales
+        description: Lignes de ventes magasin (POS), 1 fichier CSV par jour.
+      - name: returns
+        description: Retours logistiques.
+      - name: inventory
+        description: Snapshot de stock fin de journée par magasin x produit.
+      - name: products
+        description: Référentiel produits (snapshot complet quotidien).
+      - name: customers
+        description: Référentiel clients, PII pseudonymisées (HMAC-SHA256) dès Bronze.
+      - name: stores
+        description: Référentiel magasins.
+      - name: clickstream
+        description: Événements web temps réel (Kafka -> Bronze).
+        freshness:
+          warn_after: {count: 15, period: minute}
+          error_after: {count: 60, period: minute}

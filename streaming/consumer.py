@@ -1,0 +1,129 @@
+"""Consumer clickstream : Kafka -> Bronze Delta (bronze/clickstream), en micro-batchs.
+
+Fiabilité :
+  - at-least-once : les offsets ne sont commités QU'APRÈS l'écriture Delta réussie
+    (crash entre les deux = re-lecture ; le dédoublonnage par event_id est fait en Silver)
+  - DLQ : messages invalides (JSON cassé, champs obligatoires absents) -> topic clickstream.events.dlq
+  - pseudonymisation de customer_id avant écriture
+  - métriques Prometheus exposées sur :8000/metrics (lag, débit, erreurs, latence)
+"""
+from __future__ import annotations
+
+import json
+import os
+import signal
+import time
+from datetime import datetime, timezone
+
+import pandas as pd
+from confluent_kafka import Consumer, KafkaError, Producer, TopicPartition
+from prometheus_client import Counter, Gauge, Histogram, start_http_server
+
+from neoretail.lake import append
+from neoretail.pseudo import pseudonymize_value
+
+BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP", "localhost:19092")
+TOPIC = os.getenv("CLICKSTREAM_TOPIC", "clickstream.events.v1")
+DLQ_TOPIC = os.getenv("CLICKSTREAM_DLQ_TOPIC", "clickstream.events.dlq")
+GROUP = os.getenv("CONSUMER_GROUP", "neoretail-bronze-writer")
+BATCH_SIZE = int(os.getenv("BATCH_SIZE", "500"))
+BATCH_SECONDS = float(os.getenv("BATCH_SECONDS", "10"))
+REQUIRED = {"event_id", "event_type", "event_ts", "session_id"}
+
+MSG_OK = Counter("clickstream_messages_total", "Messages écrits en Bronze")
+MSG_DLQ = Counter("clickstream_dlq_total", "Messages envoyés en DLQ")
+WRITE_ERR = Counter("clickstream_write_errors_total", "Erreurs d'écriture Delta")
+BATCH_LAT = Histogram("clickstream_batch_write_seconds", "Durée d'écriture d'un micro-batch")
+E2E_LAT = Gauge("clickstream_end_to_end_latency_seconds", "Latence event_ts -> écriture Bronze (max du batch)")
+LAG = Gauge("clickstream_consumer_lag", "Lag total du consumer group")
+
+running = True
+
+
+def _stop(*_):
+    global running
+    running = False
+
+
+def parse(raw: bytes) -> dict | None:
+    try:
+        evt = json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    if not isinstance(evt, dict) or not REQUIRED.issubset(evt):
+        return None
+    return evt
+
+
+def to_bronze_df(events: list[dict]) -> pd.DataFrame:
+    df = pd.DataFrame(events)
+    df["customer_id_hash"] = df.pop("customer_id").map(pseudonymize_value)
+    df["event_date"] = df["event_ts"].str[:10]
+    df["_ingested_at"] = datetime.now(timezone.utc).isoformat()
+    df["_source"] = TOPIC
+    return df.astype({c: "string" for c in df.columns})
+
+
+def update_lag(consumer: Consumer):
+    total = 0
+    for tp in consumer.assignment():
+        low, high = consumer.get_watermark_offsets(tp, timeout=2)
+        committed = consumer.committed([TopicPartition(tp.topic, tp.partition)], timeout=2)[0].offset
+        total += high - (committed if committed >= 0 else low)
+    LAG.set(total)
+
+
+def main():
+    signal.signal(signal.SIGTERM, _stop)
+    signal.signal(signal.SIGINT, _stop)
+    start_http_server(int(os.getenv("METRICS_PORT", "8000")))
+
+    consumer = Consumer({
+        "bootstrap.servers": BOOTSTRAP,
+        "group.id": GROUP,
+        "enable.auto.commit": False,
+        "auto.offset.reset": "earliest",
+    })
+    dlq = Producer({"bootstrap.servers": BOOTSTRAP})
+    consumer.subscribe([TOPIC])
+
+    buffer, deadline = [], time.time() + BATCH_SECONDS
+    while running:
+        msg = consumer.poll(1.0)
+        if msg is not None:
+            if msg.error():
+                if msg.error().code() != KafkaError._PARTITION_EOF:
+                    print(f"Kafka error: {msg.error()}")
+            else:
+                evt = parse(msg.value())
+                if evt is None:
+                    dlq.produce(DLQ_TOPIC, key=msg.key(), value=msg.value())
+                    MSG_DLQ.inc()
+                else:
+                    buffer.append(evt)
+
+        if buffer and (len(buffer) >= BATCH_SIZE or time.time() >= deadline):
+            try:
+                with BATCH_LAT.time():
+                    append(to_bronze_df(buffer), zone="bronze", table="clickstream", partition_by=["event_date"])
+                oldest = min(pd.to_datetime(e["event_ts"], utc=True) for e in buffer)
+                E2E_LAT.set((pd.Timestamp.now(tz="UTC") - oldest).total_seconds())
+                dlq.flush(5)
+                consumer.commit(asynchronous=False)  # commit APRÈS écriture => at-least-once
+                MSG_OK.inc(len(buffer))
+                print(f"batch de {len(buffer)} événements écrit en bronze/clickstream")
+                buffer = []
+            except Exception as exc:  # on ne commite pas : les messages seront relus
+                WRITE_ERR.inc()
+                print(f"Échec écriture Delta, retry au prochain batch : {exc}")
+                time.sleep(5)
+            update_lag(consumer)
+            deadline = time.time() + BATCH_SECONDS
+        elif not buffer:
+            deadline = time.time() + BATCH_SECONDS
+
+    consumer.close()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,10 @@
+contract_version: 1.0.0
+dataset: gold.fct_returns
+owner: equipe-data@neoretail.local
+description: "Retours logistiques. Grain : 1 ligne de retour."
+consumers: [bi.dashboard_ventes]
+columns:
+  - {name: return_id,  type: string,  required: true, unique: true}
+  - {name: return_qty, type: integer, required: true, min: 1}
+  - {name: reason,     type: string,  required: true, allowed: [defective, wrong_size, changed_mind, damaged_in_transit]}
+  - {name: condition,  type: string,  required: true, allowed: [resellable, damaged]}

@@ -1,0 +1,11 @@
+contract_version: 1.0.0
+dataset: gold.fct_web_sessions
+owner: equipe-data@neoretail.local
+description: Sessions web issues du clickstream temps réel.
+consumers: [bi.dashboard_conversion]
+sla:
+  freshness_minutes: 15
+columns:
+  - {name: session_id, type: string,  required: true, unique: true}
+  - {name: device,     type: string,  required: true, allowed: [mobile, desktop, tablet]}
+  - {name: n_events,   type: integer, required: true, min: 1}

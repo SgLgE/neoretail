@@ -1,0 +1,6 @@
+# Environnement local (hors Docker) : génération de données, tests, CI
+-r infra/airflow/requirements.txt
+confluent-kafka>=2.5
+prometheus_client
+pytest
+ruff

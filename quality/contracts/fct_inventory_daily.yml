@@ -1,0 +1,10 @@
+contract_version: 1.0.0
+dataset: gold.fct_inventory_daily
+owner: equipe-data@neoretail.local
+description: "Stock fin de journée. Grain : magasin x produit x jour."
+consumers: [bi.dashboard_stock, ml.demand_forecast]
+columns:
+  - {name: date_key,    type: integer, required: true}
+  - {name: store_key,   type: string,  required: true}
+  - {name: product_key, type: string,  required: true}
+  - {name: on_hand_qty, type: integer, required: true, min: 0}

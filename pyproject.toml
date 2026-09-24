@@ -1,0 +1,8 @@
+[tool.pytest.ini_options]
+pythonpath = ["src", "streaming", "ml"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["dbt/target", "dbt/dbt_packages"]

@@ -1,0 +1,29 @@
+# Profils dbt : un target par environnement (séparation dev/stage/prod même en local)
+neoretail:
+  target: "{{ env_var('DBT_TARGET', 'dev') }}"
+  outputs:
+    # Exécution hors Docker, lakehouse sur disque local (tests rapides, CI)
+    local:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', './.lake/warehouse.duckdb') }}"
+      extensions: [delta]  # lit les tables Delta du lakehouse
+      threads: 4
+
+    # Docker Compose : Bronze Delta sur MinIO (S3)
+    dev: &s3
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', '/opt/lake/warehouse_dev.duckdb') }}"
+      extensions: [httpfs, delta]
+      threads: 4
+      secrets:
+        - type: s3
+          key_id: "{{ env_var('MINIO_ROOT_USER') }}"
+          secret: "{{ env_var('MINIO_ROOT_PASSWORD') }}"
+          endpoint: "{{ env_var('S3_ENDPOINT_HOST', 'minio:9000') }}"
+          url_style: path
+          use_ssl: false
+          region: us-east-1
+
+    prod:
+      <<: *s3
+      path: "{{ env_var('DUCKDB_PATH', '/opt/lake/warehouse_prod.duckdb') }}"
