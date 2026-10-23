@@ -54,27 +54,33 @@ services:
     ports: ["5432:5432"]
 
   minio:
-    image: minio/minio:latest
+    # Docker Hub puis quay.io ont ferme l'acces libre aux images MinIO : image gratuite Chainguard
+    image: cgr.dev/chainguard/minio:latest
+    user: "0:0"
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
     volumes: [minio-data:/data]
     ports: ["9000:9000", "9001:9001"]
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 5s
-      retries: 10
 
-  minio-init:   # crée le bucket du lakehouse (zones bronze/ silver/ gold/ = préfixes)
-    image: minio/mc:latest
-    depends_on: {minio: {condition: service_healthy}}
-    entrypoint: >
-      /bin/sh -c "mc alias set local http://minio:9000 $${MINIO_ROOT_USER} $${MINIO_ROOT_PASSWORD} &&
-                  mc mb --ignore-existing local/lakehouse && echo bucket ok"
+  minio-init:   # attend MinIO puis cree le bucket du lakehouse
+    image: amazon/aws-cli:latest
+    depends_on: [minio]
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        for i in $$(seq 1 60); do
+          aws --endpoint-url http://minio:9000 s3 ls >/dev/null 2>&1 && break
+          echo "attente de MinIO ($$i)..."; sleep 2
+        done
+        aws --endpoint-url http://minio:9000 s3 mb s3://lakehouse 2>/dev/null || true
+        aws --endpoint-url http://minio:9000 s3 ls && echo "bucket ok"
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      AWS_DEFAULT_REGION: us-east-1
 
   # ---------- Orchestration ----------
   airflow-init:   # migration DB + création admin + droits sur le volume warehouse (pattern officiel Airflow)
@@ -153,6 +159,7 @@ services:
     restart: unless-stopped
 
   consumer:
+    build: {context: ., dockerfile: infra/streaming/Dockerfile}
     image: neoretail/streaming:local
     profiles: [streaming]
     env_file: .env
@@ -174,7 +181,7 @@ services:
       --backend-store-uri sqlite:////mlflow/mlflow.db
       --serve-artifacts --artifacts-destination /mlflow/artifacts
     volumes: [mlflow-data:/mlflow]
-    ports: ["5000:5000"]
+    ports: ["5050:5000"]   # 5000 est pris par AirPlay sur macOS
 
   # ---------- BI ----------
   metabase:

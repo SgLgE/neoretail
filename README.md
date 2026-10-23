@@ -42,7 +42,7 @@ Le streaming démarre tout seul avec `make up` : le producer simule le clickstre
 | Airflow | http://localhost:8080 | admin / admin (voir `.env`) |
 | MinIO (lakehouse) | http://localhost:9001 | voir `.env` |
 | Redpanda Console (Kafka) | http://localhost:8088 | — |
-| MLflow | http://localhost:5000 | — |
+| MLflow | http://localhost:5050 | — |
 | Metabase | http://localhost:3000 | à créer au 1er lancement |
 | Grafana | http://localhost:3001 | admin / voir `.env` |
 | Prometheus | http://localhost:9090 | — |

@@ -25,7 +25,7 @@ data-day: ## Génère uniquement le jour DS (simule l'arrivée quotidienne) ex: 
 up: env ## Construit et démarre toute la plateforme
 	$(COMPOSE) up -d --build
 	@echo "Airflow http://localhost:8080 | MinIO http://localhost:9001 | Redpanda http://localhost:8088"
-	@echo "MLflow  http://localhost:5000 | Metabase http://localhost:3000 | Grafana http://localhost:3001"
+	@echo "MLflow  http://localhost:5050 | Metabase http://localhost:3000 | Grafana http://localhost:3001"
 
 down: ## Arrête la plateforme (garde les volumes)
 	$(COMPOSE) down
