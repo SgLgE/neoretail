@@ -1,5 +1,7 @@
 # NeoRetail — commandes principales. `make help` pour la liste.
 SHELL := /bin/bash
+# Python de l'environnement actif (conda/venv) : python s'il existe, sinon python3
+PYTHON ?= $(shell command -v python >/dev/null 2>&1 && echo python || echo python3)
 COMPOSE := docker compose --profile streaming --profile bi --profile obs
 AF := $(COMPOSE) exec airflow-scheduler
 DAYS ?= 90
@@ -17,10 +19,10 @@ env: ## Crée .env depuis .env.sample (si absent)
 	@test -f .env || (cp .env.sample .env && echo ".env créé : pensez à changer les mots de passe")
 
 data: ## Génère les données synthétiques (START, DAYS, seed 42)
-	python3 scripts/generate_data.py --start $(START) --days $(DAYS) --seed 42 --out data/raw
+	$(PYTHON) scripts/generate_data.py --start $(START) --days $(DAYS) --seed 42 --out data/raw
 
 data-day: ## Génère uniquement le jour DS (simule l'arrivée quotidienne) ex: make data-day DS=2026-09-24
-	python3 scripts/generate_data.py --start $(DS) --days 1 --seed 42 --out data/raw
+	$(PYTHON) scripts/generate_data.py --start $(DS) --days 1 --seed 42 --out data/raw
 
 up: env ## Construit et démarre toute la plateforme
 	$(COMPOSE) up -d --build
@@ -57,7 +59,7 @@ predict: ## Inférence batch J+1..J+7 puis publication BI
 	$(AF) bash -c "cd /opt/airflow/ml && python predict_batch.py && python /opt/airflow/bi/publish_gold.py --tables forecast_demand"
 
 test: ## Tests unitaires Python
-	python3 -m pytest -q
+	$(PYTHON) -m pytest -q
 
 lint: ## Lint Python + parsing dbt
 	ruff check .
