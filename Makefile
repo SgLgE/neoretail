@@ -10,7 +10,7 @@ START ?= 2026-08-25
 END ?= 2026-08-31
 
 .DEFAULT_GOAL := help
-.PHONY: help env pack pack-sample load-history up down restart ps logs clean backfill dbt-docs quality train predict test lint
+.PHONY: help env pack pack-sample load-history e2e-check up down restart ps logs clean backfill dbt-docs quality train predict test lint
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n",$$1,$$2}'
@@ -50,6 +50,13 @@ clean: ## Arrête et SUPPRIME les volumes (repart de zéro)
 
 backfill: ## Rejoue le DAG batch jour par jour (START..END, défaut 2026-08-25..31)
 	$(AF) airflow dags backfill neoretail_batch_daily -s $(START) -e $(END)
+
+e2e-check: ## Vérifie la plateforme couche par couche (Bronze, Gold, qualité, serving) + streaming
+	$(AF) python /opt/airflow/scripts/e2e_check.py
+	@echo "--- Streaming : métriques du consumer (http://localhost:8000/metrics)"
+	@curl -s localhost:8000/metrics | grep -E '^clickstream_(messages_total|dlq_total|write_errors_total|end_to_end_latency_seconds|consumer_lag) ' || echo "consumer injoignable"
+	@echo "--- Streaming : progression du rejeu"
+	@$(COMPOSE) logs --tail 3 producer
 
 dbt-docs: ## Génère la doc dbt + lineage et la sert sur :8081
 	$(AF) bash -c "cd /opt/airflow/dbt && dbt docs generate && dbt docs serve --port 8081 --host 0.0.0.0"

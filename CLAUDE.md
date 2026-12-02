@@ -2,7 +2,8 @@
 
 Projet M2 Data Engineer 2025–2026, équipe de 4 (dépôt `github.com/SgLgE/neoretail`, privé).
 Sujet : **NeoRetail**, plateforme data omnicanale en **lakehouse Bronze/Silver/Gold**
-(1er sujet du PDF `WireHousing_Data-4.pdf`). Le 2e sujet du PDF (StarNova, Data Warehouse) n'est PAS le nôtre.
+(1er sujet du PDF, versionné dans `docs/sujet/WireHousing_Data-4.pdf`, pages 1–4). Le 2e sujet du PDF
+(StarNova, Data Warehouse, pages 5–8) n'est PAS le nôtre.
 Langue de travail : français (code commenté en français, commits en français).
 
 ## Barème (100 pts) — guide les priorités
@@ -23,8 +24,11 @@ incident simulé + reprise) · post-mortem 1 page (3 risques + mitigations).
   quotidien, partition `_partition_date` = date métier ; cf. ADR 0004).
 - `dags/` : `neoretail_batch_daily` (ingest 9 sources du pack → dbt build → quality_checks → publish_gold_to_serving),
   `neoretail_ml_daily`. `max_active_runs=1` (DuckDB = un seul écrivain).
-- `streaming/` : producer (simulateur) + consumer (micro-batchs, commit offsets APRÈS écriture Delta =
-  at-least-once, DLQ `clickstream.events.dlq`, métriques Prometheus :8000).
+- `streaming/` : `replay_pack.py` (rejeu du clickstream du pack trié par event_ts, débit `REPLAY_RATE`, 0,5 % de
+  messages corrompus pour la DLQ, reprise déterministe via les high watermarks du topic) + `consumer.py`
+  (micro-batchs de 5 000, commit offsets APRÈS écriture Delta = at-least-once, DLQ `clickstream.events.dlq` pour
+  JSON cassé / champs manquants / event_ts illisible / type inconnu, lineage `_kafka_*`, latence = timestamp
+  Kafka → écriture, métriques Prometheus :8000). Topic persistant (volume `redpanda-data`).
 - `dbt/` : dbt-duckdb. Sources Bronze lues via `delta_scan()` sur MinIO. Silver = `stg_*` (10 sources),
   `int_*` (règles : `dq_issue` = bloquant, `is_*` = warn) et `dq_quarantine`. Gold (12 tables) = dims
   customer/product/store/date/channel, `fct_sales` (magasin), `fct_order_lines`, `fct_orders`, `fct_returns`,
@@ -40,7 +44,7 @@ incident simulé + reprise) · post-mortem 1 page (3 risques + mitigations).
 ## Commandes
 `make env` · `make pack` · `make up` · `make load-history` · `make ps` · `make down` (garde les volumes) · `make clean` (efface tout) ·
 `make backfill START=... END=...` (défaut 2026-08-25..31) · `make pack-sample` · `make train` · `make predict` · `make quality` · `make dbt-docs` ·
-`make logs s=consumer` · `make test` · `make lint`.
+`make logs s=consumer` · `make e2e-check` · `make test` · `make lint`.
 UIs : Airflow :8080 (admin/admin) · MinIO :9001 · Redpanda :8088 · **MLflow :5050** · Metabase :3000 ·
 Grafana :3001 · Prometheus :9090 · métriques consumer :8000/metrics.
 
@@ -95,13 +99,13 @@ Workflow : après chaque étape, `make lint` + `make test`, puis commit, push si
   Validé sur le pack complet (hors Docker) : quarantaine = 3 009 retours sur commandes annulées ; warn = 96 982
   produits hors commande, 48 324 retours avant commande, 67 689 commandes sans lignes. CA 225 M€ (magasin 91 M€),
   panier en ligne ~319 €, taux de retour en ligne 3,3 %, conversion 25 %. CI rejouée en local : verte.
-  ⚠ Le producer simulateur (ancien schéma, sans `source`/`latency_ms`) casse stg_clickstream s'il est seul à
-  alimenter le Bronze → ne pas relancer Docker avant l'étape D (ou vider bronze/clickstream).
+
 - [ ] **C. Contrats/qualité** : `severity`/`mostly` dans run_checks.py, règles warn sur les anomalies (taux de
   retours signalés, commandes sans lignes, region NULL), seuil de complétude via dq_quarantine, data docs,
   `docs/data_dictionary.md` (encore sur l'ancien schéma).
-- [ ] **D. Rejeu clickstream** : replay `stream/clickstream.jsonl.gz` → Kafka (`--rate`, `--limit`,
-  `--corrupt-rate`), latence calculée sur le timestamp Kafka, nouveau schéma dans le consumer et stg_clickstream.
+- [x] **D. Rejeu clickstream** (fait avant C) : `streaming/replay_pack.py` remplace le simulateur (supprimé),
+  consumer adapté, 5 tests streaming sans Kafka, `make e2e-check` (scripts/e2e_check.py). Pas testé avec un vrai
+  Kafka par Claude (Docker éteint) : validation = relance Docker complète par l'équipe.
 - [ ] **E. Finitions** : README, run Docker complet (`make clean up load-history backfill`), ML adapté
   (features sur fct_sales magasin seulement : envisager la demande omnicanale).
 

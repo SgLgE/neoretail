@@ -30,6 +30,7 @@ x-airflow-common: &airflow-common
     - ./quality:/opt/airflow/quality
     - ./ml:/opt/airflow/ml
     - ./bi:/opt/airflow/bi
+    - ./scripts:/opt/airflow/scripts
     - ./data:/opt/airflow/data
     - warehouse:/opt/lake
   user: "${AIRFLOW_UID:-50000}:0"
@@ -127,6 +128,8 @@ services:
       - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
       - --advertise-kafka-addr internal://redpanda:9092,external://localhost:19092
     ports: ["19092:19092", "9644:9644"]
+    # topic + offsets du consumer persistants : un `make down`/`make up` reprend le flux là où il en était
+    volumes: [redpanda-data:/var/lib/redpanda/data]
     healthcheck:
       test: ["CMD", "rpk", "cluster", "health", "--exit-when-healthy"]
       interval: 5s
@@ -147,16 +150,18 @@ services:
     ports: ["8088:8080"]
     depends_on: {redpanda: {condition: service_healthy}}
 
-  producer:
+  producer:   # rejeu du clickstream du pack (reprise automatique là où le topic s'est arrêté)
     build: {context: ., dockerfile: infra/streaming/Dockerfile}
     image: neoretail/streaming:local
     profiles: [streaming]
-    command: ["python", "producer.py", "--rate", "${PRODUCER_RATE:-20}"]
+    command: ["python", "replay_pack.py", "--rate", "${REPLAY_RATE:-500}"]
     environment:
       KAFKA_BOOTSTRAP: redpanda:9092
       CLICKSTREAM_TOPIC: ${CLICKSTREAM_TOPIC:-clickstream.events.v1}
+      PACK_DIR: /data/pack/neoretail_bigdata_pack
+    volumes: [./data/pack:/data/pack:ro]
     depends_on: {redpanda-init: {condition: service_completed_successfully}}
-    restart: unless-stopped
+    restart: on-failure   # rejeu fini = sortie normale : ne pas relancer (sinon rejeu en boucle)
 
   consumer:
     build: {context: ., dockerfile: infra/streaming/Dockerfile}
@@ -218,5 +223,6 @@ services:
 volumes:
   pg-data:
   minio-data:
+  redpanda-data:
   mlflow-data:
   warehouse:

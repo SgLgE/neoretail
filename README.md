@@ -34,7 +34,9 @@ make train        # entraîne le forecast (MLflow)
 make predict      # prévisions J+1..J+7 publiées pour le dashboard
 ```
 
-Le streaming démarre tout seul avec `make up` : le producer simule le clickstream et le consumer écrit en Bronze.
+Le streaming démarre tout seul avec `make up` : le producer rejoue le clickstream du pack (1 M d'événements triés par
+date, `REPLAY_RATE` évts/s, 500 par défaut, soit ~35 min) dans Redpanda, et le consumer l'écrit en Bronze. Le rejeu
+reprend là où il s'était arrêté après un `make down` / `make up`. `make e2e-check` vérifie la plateforme couche par couche.
 
 > **Linux :** mettez `AIRFLOW_UID=$(id -u)` dans `.env` pour éviter les problèmes de droits.
 
