@@ -1,0 +1,11 @@
+contract_version: 1.0.0
+dataset: gold.kpi_channel_daily
+owner: equipe-data@neoretail.local
+description: KPIs par jour et par canal (CA, marge, panier moyen, retours).
+consumers: [bi.dashboard_ventes]
+columns:
+  - {name: date_day,       type: date,    required: true}
+  - {name: channel,        type: string,  required: true, allowed: [store, web, mobile, marketplace]}
+  - {name: revenue,        type: decimal, required: true, min: 0}
+  - {name: n_transactions, type: integer, required: true, min: 0}
+  - {name: avg_basket,     type: double,  required: false, min: 0}

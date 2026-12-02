@@ -1,5 +1,15 @@
 version: 2
+
 models:
+  - name: dim_date
+    columns:
+      - name: date_key
+        data_tests: [unique, not_null]
+  - name: dim_customer
+    description: Dimension client pseudonymisée (SCD1). Membre UNKNOWN pour les ventes magasin anonymes.
+    columns:
+      - name: customer_key
+        data_tests: [unique, not_null]
   - name: dim_product
     description: Dimension produit (hiérarchie produit -> sous-catégorie -> catégorie).
     columns:
@@ -9,22 +19,24 @@ models:
     columns:
       - name: store_key
         data_tests: [unique, not_null]
-  - name: dim_customer
-    description: Dimension client pseudonymisée (tranche d'âge, département). Membre UNKNOWN pour les ventes anonymes.
+  - name: dim_channel
+    description: Canaux de vente (magasin, web, mobile, marketplace).
     columns:
-      - name: customer_key
+      - name: channel_key
         data_tests: [unique, not_null]
-  - name: dim_date
-    columns:
-      - name: date_key
-        data_tests: [unique, not_null]
+
   - name: fct_sales
-    description: "Grain : ligne de vente. Mesures : quantity, net_amount, margin_amount."
+    description: "Grain : ligne de vente magasin. Mesures : quantity, net_amount, margin_amount."
     columns:
       - name: sale_id
         data_tests: [unique, not_null]
+      - name: date_key
+        data_tests: &fk_date
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
       - name: product_key
-        data_tests:
+        data_tests: &fk_product
           - relationships:
               arguments: {to: ref('dim_product'), field: product_key}
       - name: store_key
@@ -32,27 +44,75 @@ models:
           - relationships:
               arguments: {to: ref('dim_store'), field: store_key}
       - name: customer_key
-        data_tests:
+        data_tests: &fk_customer
           - relationships:
               arguments: {to: ref('dim_customer'), field: customer_key}
-      - name: date_key
-        data_tests:
+      - name: channel_key
+        data_tests: &fk_channel
           - relationships:
-              arguments: {to: ref('dim_date'), field: date_key}
+              arguments: {to: ref('dim_channel'), field: channel_key}
       - name: quantity
         data_tests: [not_null]
+  - name: fct_order_lines
+    description: "Grain : ligne de commande en ligne (annulées incluses, is_cancelled)."
+    columns:
+      - name: order_item_id
+        data_tests: [unique, not_null]
+      - name: date_key
+        data_tests: *fk_date
+      - name: product_key
+        data_tests: *fk_product
+      - name: customer_key
+        data_tests: *fk_customer
+      - name: channel_key
+        data_tests: *fk_channel
+      - name: order_id
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fct_orders'), field: order_id}
+  - name: fct_orders
+    description: "Grain : commande en ligne. has_no_lines = défaut connu du pack (warn)."
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: date_key
+        data_tests: *fk_date
+      - name: customer_key
+        data_tests: *fk_customer
+      - name: channel_key
+        data_tests: *fk_channel
   - name: fct_returns
+    description: "Grain : retour. Défauts connus signalés : is_product_not_in_order, is_return_before_order."
     columns:
       - name: return_id
         data_tests: [unique, not_null]
-  - name: fct_inventory_daily
-    description: "Grain : magasin x produit x jour."
-  - name: fct_web_sessions
+      - name: date_key
+        data_tests: *fk_date
+      - name: product_key
+        data_tests: *fk_product
+      - name: customer_key
+        data_tests: *fk_customer
+      - name: channel_key
+        data_tests: *fk_channel
+      - name: order_id
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fct_orders'), field: order_id}
+  - name: fct_web_funnel_daily
+    description: "Grain : jour x appareil x source de trafic. Entonnoir de conversion web."
     columns:
-      - name: session_id
+      - name: funnel_key
         data_tests: [unique, not_null]
+      - name: date_key
+        data_tests: *fk_date
+
+  - name: kpi_channel_daily
+    description: KPIs par jour et par canal (CA, marge, panier moyen, retours).
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [date_key, channel]}
   - name: kpi_daily
-    description: KPIs quotidiens (CA, marge, panier moyen, rupture, conversion) pour le dashboard.
+    description: KPIs quotidiens (CA par canal, marge, panier moyen en ligne, taux de retour, conversion web).
     columns:
       - name: date_day
         data_tests: [unique, not_null]

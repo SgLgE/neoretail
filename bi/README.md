@@ -6,11 +6,14 @@ Connexion Metabase : PostgreSQL, hôte `postgres`, base `serving`, utilisateur `
 
 | KPI | Définition | Source Gold |
 |---|---|---|
-| Chiffre d'affaires et marge | `sum(net_amount)`, `margin / revenue` | `kpi_daily` ← `fct_sales` |
-| Panier moyen | `revenue / nb tickets` | `kpi_daily` |
-| Taux de conversion web | sessions avec `purchase` / sessions | `kpi_daily` ← `fct_web_sessions` |
-| Taux de rupture | part des couples magasin × produit à stock 0 | `kpi_daily` ← `fct_inventory_daily` |
+| CA et marge par canal | `sum(net_amount)` hors commandes annulées, `margin / revenue` | `kpi_channel_daily` ← `fct_sales` + `fct_orders` |
+| Panier moyen en ligne | CA en ligne / nb de commandes (avec lignes, non annulées) | `kpi_daily` / `kpi_channel_daily` ← `fct_orders` |
+| Taux de retour | montant retourné / CA en ligne du jour | `kpi_daily` ← `fct_returns` |
+| Conversion web | événements `purchase` / événements `product_view` | `kpi_daily` ← `fct_web_funnel_daily` |
 | Forecast vs réalisé | unités prévues vs vendues par catégorie | `forecast_demand` + `fct_sales` |
+
+Le pack ne contient pas de stocks : le KPI « taux de rupture » est remplacé par le taux de retour et la
+performance par canal. En magasin, le pack n'a pas de ticket : une transaction = une ligne de vente.
 
 ## Requête « forecast vs réalisé »
 

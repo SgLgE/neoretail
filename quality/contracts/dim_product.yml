@@ -1,12 +1,13 @@
-contract_version: 1.0.0
+contract_version: 2.0.0
 dataset: gold.dim_product
 owner: equipe-data@neoretail.local
 description: Dimension produit (SCD1). Hiérarchie produit > sous-catégorie > catégorie.
 consumers: [bi.dashboard_ventes, ml.demand_forecast]
 pii: false
 columns:
-  - {name: product_key, type: string, required: true, unique: true}
-  - {name: product_id,  type: string, required: true, unique: true, regex: "^P[0-9]{5}$"}
-  - {name: category,    type: string, required: true, allowed: [Maison, High-Tech, Mode, Sport, Épicerie]}
+  - {name: product_key, type: string,  required: true, unique: true}
+  - {name: product_id,  type: string,  required: true, unique: true, regex: "^P[0-9]{7}$"}
+  - {name: category,    type: string,  required: true, allowed: [Beauty, Electronics, Fashion, Grocery, Home, Sports]}
+  - {name: subcategory, type: string,  required: true}
   - {name: list_price,  type: decimal, required: true, min: 0}
   - {name: unit_cost,   type: decimal, required: true, min: 0}

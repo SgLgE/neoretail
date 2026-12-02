@@ -30,8 +30,8 @@ jobs:
           # chargement historique puis rejeu quotidien du dernier jour (idempotence)
           PYTHONPATH=src python -m neoretail.ingest all --history
           PYTHONPATH=src python -m neoretail.ingest all 2026-08-31
-          # clickstream : quelques événements simulés (pas de Kafka en CI)
-          PYTHONPATH=src:streaming python -c "import producer,consumer;from neoretail.lake import append;ev=[e for _ in range(300) for e in producer.session_events()];append(consumer.to_bronze_df(ev),'bronze','clickstream',['event_date'])"
+          # clickstream : événements de l'échantillon passés par le code du consumer (pas de Kafka en CI)
+          PYTHONPATH=src:streaming python -c "import gzip,json,consumer;from neoretail.lake import append;ev=[json.loads(l) for l in gzip.open('tests/fixtures/pack_sample/stream/clickstream.jsonl.gz','rt')];append(consumer.to_bronze_df(ev),'bronze','clickstream',['event_date'])"
 
       - name: dbt build (Silver/Gold + tests)
         working-directory: dbt
@@ -39,7 +39,7 @@ jobs:
 
       - name: Qualité (Great Expectations + contracts)
         working-directory: quality
-        run: python run_checks.py --ds 2026-02-14
+        run: python run_checks.py --ds 2026-08-31
 
       - name: Data docs en artefact
         if: always()

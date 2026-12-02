@@ -1,0 +1,13 @@
+contract_version: 1.0.0
+dataset: gold.fct_web_funnel_daily
+owner: equipe-data@neoretail.local
+description: "Entonnoir web. Grain : jour x appareil x source de trafic (clickstream temps réel)."
+consumers: [bi.dashboard_conversion]
+sla:
+  freshness_minutes: 15
+columns:
+  - {name: funnel_key,     type: string,  required: true, unique: true}
+  - {name: date_key,       type: integer, required: true}
+  - {name: device,         type: string,  required: true, allowed: [mobile, desktop, tablet]}
+  - {name: traffic_source, type: string,  required: true, allowed: [direct, seo, ads, social, email]}
+  - {name: n_events,       type: integer, required: true, min: 1}

@@ -13,8 +13,9 @@ import os
 import duckdb
 from sqlalchemy import create_engine, text
 
-DEFAULT_TABLES = ["kpi_daily", "fct_sales", "fct_returns", "fct_inventory_daily", "fct_web_sessions",
-                  "dim_date", "dim_product", "dim_store", "dim_customer", "forecast_demand"]
+DEFAULT_TABLES = ["kpi_daily", "kpi_channel_daily", "fct_sales", "fct_order_lines", "fct_orders", "fct_returns",
+                  "fct_web_funnel_daily", "dim_date", "dim_product", "dim_store", "dim_customer", "dim_channel",
+                  "forecast_demand"]
 
 
 def main():

@@ -1,0 +1,42 @@
+version: 2
+# Silver (intermediate) : règles métier. dq_issue = anomalie bloquante (ligne exclue de Gold, visible dans
+# dq_quarantine) ; colonnes is_* = anomalies "warn" (défauts connus de la source, conservés en Gold).
+models:
+  - name: int_pos_sales_checked
+    columns:
+      - name: sale_id
+        data_tests: [unique, not_null]
+      - name: dq_issue
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [invalid_date, unknown_product, unknown_store, unknown_customer, invalid_quantity, missing_amount]
+  - name: int_order_lines
+    columns:
+      - name: order_item_id
+        data_tests: [unique, not_null]
+      - name: dq_issue
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [unknown_order, unknown_product, unknown_customer, invalid_quantity, missing_amount]
+  - name: int_orders
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+  - name: int_returns_checked
+    description: Retours contrôlés (politique quarantaine / warn de l'ADR 0005).
+    columns:
+      - name: return_id
+        data_tests: [unique, not_null]
+      - name: dq_issue
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [invalid_date, unknown_order, unknown_product, invalid_quantity, invalid_amount,
+                         return_on_cancelled_order]
+  - name: dq_quarantine
+    description: Lignes exclues de Gold pour anomalie bloquante, avec leur motif (source_table, record_id).
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [source_table, record_id]}

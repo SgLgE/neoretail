@@ -25,8 +25,11 @@ incident simulé + reprise) · post-mortem 1 page (3 risques + mitigations).
   `neoretail_ml_daily`. `max_active_runs=1` (DuckDB = un seul écrivain).
 - `streaming/` : producer (simulateur) + consumer (micro-batchs, commit offsets APRÈS écriture Delta =
   at-least-once, DLQ `clickstream.events.dlq`, métriques Prometheus :8000).
-- `dbt/` : dbt-duckdb. Sources Bronze lues via `delta_scan()` sur MinIO. Silver = `stg_*`/`int_*`, Gold =
-  `dim_*`/`fct_*`/`kpi_daily`. Profils `local` / `dev` / `prod`.
+- `dbt/` : dbt-duckdb. Sources Bronze lues via `delta_scan()` sur MinIO. Silver = `stg_*` (10 sources),
+  `int_*` (règles : `dq_issue` = bloquant, `is_*` = warn) et `dq_quarantine`. Gold (12 tables) = dims
+  customer/product/store/date/channel, `fct_sales` (magasin), `fct_order_lines`, `fct_orders`, `fct_returns`,
+  `fct_web_funnel_daily`, `kpi_channel_daily`, `kpi_daily`. Macros `latest_snapshot`, `surrogate_key`, `date_key`.
+  Profils `local` / `dev` / `prod`.
 - `quality/` : `contracts/*.yml` → `run_checks.py` génère les suites Great Expectations 1.x + data docs.
 - `ml/` : `train_forecast.py` (HGB, MLflow, gate MAPE < 15 %), `predict_batch.py` → `gold.forecast_demand`.
 - `bi/publish_gold.py` : copie Gold DuckDB → Postgres `serving` (rôle lecture seule `bi_reader`) pour Metabase.
@@ -69,7 +72,8 @@ Période : 2025-01-01 → 2026-08-31.
 - customers 100k (email/phone déjà pseudonymisés, 100 `region` NULL voulus) · products 20k (colonnes SCD,
   1 version/produit) · stores 200 · orders 500k (web/mobile/marketplace) · order_items 1M · pos_sales 500k
   (28 % client NULL) · returns 100k · gl_entries 100k · clickstream 1M · CDC 50k (49 014 U / 986 D).
-- Sain : aucune clé en double, aucune FK orpheline, montants cohérents (net = qty×prix×(1−remise)).
+- Sain : aucune clé en double, aucune FK orpheline, montants cohérents à 0,04 € près (net_amount calculé sur un
+  prix plus précis que unit_price : on garde net_amount source). ~0,8 % des lignes vendues sous le coût (marge < 0).
 - **Incohérences (→ règles qualité + quarantaine)** : retour dont le produit n'est pas dans la commande
   (99,99 %) ; retour avant la commande (~50 %) ; retours sur commandes annulées (3 009) ; 67 689 commandes
   sans lignes (dont 55 517 « delivered ») ; sessions clickstream incohérentes (s'étalent sur des mois,
@@ -84,16 +88,22 @@ autres anomalies des retours en `warn` (défauts connus de la source) ; (4) gén
 Workflow : après chaque étape, `make lint` + `make test`, puis commit, push si vert, et mise à jour de ce fichier.
 - [x] **A. Ingestion → Bronze** : 9 sources (+ orders, order_items, gl_entries, customer_updates), modes
   `--history` / quotidien, `inventory` retiré, PII minimisées (customer_key, email/phone_pseudo supprimés),
-  échantillon de test, ADR 0004. ⚠ En CI, les étapes `dbt build` et qualité échouent tant que B n'est pas fait
-  (les `stg_*` attendent l'ancien schéma).
-- [ ] **B. dbt** : stg_* sur le schéma pack, stg_orders/order_items/gl_entries/customer_updates,
-  int_order_lines, int_returns_checked, fct_order_lines + dim_channel, fct_sales (magasin), fct_returns,
-  conversion web, kpi_daily (CA/canal, panier, taux de retour, conversion), suppression inventory/stockout
-  (dbt, bi/publish_gold.py, contrat).
-- [ ] **C. Contrats/qualité** : `severity`/`mostly` dans run_checks.py, règles sur les incohérences, dictionnaire.
+  échantillon de test, ADR 0004.
+- [x] **B. dbt** : 10 stg_*, 4 int_* + dq_quarantine, 12 tables Gold, 116 tests dbt verts, ADR 0005.
+  Contrats alignés structurellement sur le nouveau Gold (12/12, couverture 100 %). inventory/stockout et
+  fct_web_sessions supprimés. Conversion web = purchase / product_view (sessions du pack incohérentes).
+  Validé sur le pack complet (hors Docker) : quarantaine = 3 009 retours sur commandes annulées ; warn = 96 982
+  produits hors commande, 48 324 retours avant commande, 67 689 commandes sans lignes. CA 225 M€ (magasin 91 M€),
+  panier en ligne ~319 €, taux de retour en ligne 3,3 %, conversion 25 %. CI rejouée en local : verte.
+  ⚠ Le producer simulateur (ancien schéma, sans `source`/`latency_ms`) casse stg_clickstream s'il est seul à
+  alimenter le Bronze → ne pas relancer Docker avant l'étape D (ou vider bronze/clickstream).
+- [ ] **C. Contrats/qualité** : `severity`/`mostly` dans run_checks.py, règles warn sur les anomalies (taux de
+  retours signalés, commandes sans lignes, region NULL), seuil de complétude via dq_quarantine, data docs,
+  `docs/data_dictionary.md` (encore sur l'ancien schéma).
 - [ ] **D. Rejeu clickstream** : replay `stream/clickstream.jsonl.gz` → Kafka (`--rate`, `--limit`,
   `--corrupt-rate`), latence calculée sur le timestamp Kafka, nouveau schéma dans le consumer et stg_clickstream.
-- [ ] **E. Finitions** : ADR 0005 (politique quarantaine/warn), README, CI complète.
+- [ ] **E. Finitions** : README, run Docker complet (`make clean up load-history backfill`), ML adapté
+  (features sur fct_sales magasin seulement : envisager la demande omnicanale).
 
 ## Reste à faire (ordre de priorité)
 1. Intégrer le pack (voir avancement ci-dessus) : ingestion `.csv.gz` → Bronze (nouvelles sources orders, order_items, gl_entries, cdc),

@@ -1,11 +1,68 @@
 version: 2
+# Silver (staging) : typage + dédoublonnage. Clés uniques et non nulles, domaines de valeurs du pack.
 models:
+  - name: stg_customers
+    description: Clients pseudonymisés (dernier snapshot).
+    columns:
+      - name: customer_id_hash
+        data_tests: [unique, not_null]
+      - name: segment
+        data_tests:
+          - accepted_values:
+              arguments: {values: [Standard, Premium, Etudiant, Entreprise]}
+  - name: stg_products
+    columns:
+      - name: product_id
+        data_tests: [unique, not_null]
+  - name: stg_stores
+    columns:
+      - name: store_id
+        data_tests: [unique, not_null]
+  - name: stg_orders
+    description: En-têtes de commandes en ligne, 1 ligne par order_id.
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: channel
+        data_tests:
+          - accepted_values:
+              arguments: {values: [web, mobile, marketplace]}
+      - name: status
+        data_tests:
+          - accepted_values:
+              arguments: {values: [paid, shipped, delivered, cancelled]}
+  - name: stg_order_items
+    columns:
+      - name: order_item_id
+        data_tests: [unique, not_null]
+      - name: order_id
+        data_tests: [not_null]
   - name: stg_pos_sales
     description: Ventes POS typées, 1 ligne par sale_id (dédoublonnées).
     columns:
       - name: sale_id
         data_tests: [unique, not_null]
       - name: store_id
+        data_tests: [not_null]
+  - name: stg_returns
+    columns:
+      - name: return_id
+        data_tests: [unique, not_null]
+      - name: reason
+        data_tests:
+          - accepted_values:
+              arguments: {values: [damaged, late, not_as_expected, other, size_issue, wrong_item]}
+  - name: stg_gl_entries
+    columns:
+      - name: entry_id
+        data_tests: [unique, not_null]
+  - name: stg_customer_updates
+    columns:
+      - name: op
+        data_tests:
+          - accepted_values:
+              arguments: {values: [U, D]}
+      - name: customer_id_hash
         data_tests: [not_null]
   - name: stg_clickstream
     description: Événements web dédoublonnés par event_id.
@@ -15,13 +72,4 @@ models:
       - name: event_type
         data_tests:
           - accepted_values:
-              arguments:
-                values: [page_view, product_view, add_to_cart, checkout, purchase]
-  - name: stg_products
-    columns:
-      - name: product_id
-        data_tests: [unique, not_null]
-  - name: stg_customers
-    columns:
-      - name: customer_id
-        data_tests: [unique, not_null]
+              arguments: {values: [page_view, search, product_view, add_to_cart, checkout, purchase]}

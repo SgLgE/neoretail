@@ -1,10 +1,14 @@
-contract_version: 1.0.0
+contract_version: 2.0.0   # 2.0 : retours rattachés aux commandes en ligne (schéma du pack)
 dataset: gold.fct_returns
 owner: equipe-data@neoretail.local
-description: "Retours logistiques. Grain : 1 ligne de retour."
+description: "Retours. Grain : 1 retour. Anomalies bloquantes exclues (quarantaine), défauts connus signalés."
 consumers: [bi.dashboard_ventes]
 columns:
-  - {name: return_id,  type: string,  required: true, unique: true}
-  - {name: return_qty, type: integer, required: true, min: 1}
-  - {name: reason,     type: string,  required: true, allowed: [defective, wrong_size, changed_mind, damaged_in_transit]}
-  - {name: condition,  type: string,  required: true, allowed: [resellable, damaged]}
+  - {name: return_id,     type: string,  required: true, unique: true}
+  - {name: order_id,      type: string,  required: true}
+  - {name: date_key,      type: integer, required: true}
+  - {name: product_key,   type: string,  required: true}
+  - {name: return_qty,    type: integer, required: true, min: 1}
+  - {name: return_amount, type: decimal, required: true, min: 0}
+  - {name: reason,        type: string,  required: true,
+     allowed: [damaged, late, not_as_expected, other, size_issue, wrong_item]}

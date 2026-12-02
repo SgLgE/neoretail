@@ -1,0 +1,17 @@
+contract_version: 1.0.0
+dataset: gold.fct_orders
+owner: equipe-data@neoretail.local
+description: "Commandes en ligne. Grain : 1 commande (order_id). has_no_lines = défaut connu du pack."
+consumers: [bi.dashboard_ventes]
+sla:
+  freshness_hours: 26
+pii: false
+columns:
+  - {name: order_id,       type: string,  required: true, unique: true, regex: "^O[0-9]{10}$"}
+  - {name: date_key,       type: integer, required: true}
+  - {name: customer_key,   type: string,  required: true}
+  - {name: channel,        type: string,  required: true, allowed: [web, mobile, marketplace]}
+  - {name: status,         type: string,  required: true, allowed: [paid, shipped, delivered, cancelled]}
+  - {name: payment_method, type: string,  required: true, allowed: [card, wallet, transfer, gift_card]}
+  - {name: n_lines,        type: integer, required: true, min: 0}
+  - {name: net_amount,     type: decimal, required: true, min: 0}

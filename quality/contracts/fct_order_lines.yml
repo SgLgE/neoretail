@@ -1,0 +1,19 @@
+contract_version: 1.0.0
+dataset: gold.fct_order_lines
+owner: equipe-data@neoretail.local
+description: "Lignes de commandes en ligne. Grain : 1 ligne de commande (order_item_id)."
+consumers: [bi.dashboard_ventes, ml.demand_forecast]
+sla:
+  freshness_hours: 26
+pii: false
+columns:
+  - {name: order_item_id, type: integer, required: true, unique: true}
+  - {name: order_id,      type: string,  required: true}
+  - {name: date_key,      type: integer, required: true}
+  - {name: product_key,   type: string,  required: true}
+  - {name: customer_key,  type: string,  required: true}
+  - {name: channel,       type: string,  required: true, allowed: [web, mobile, marketplace]}
+  - {name: status,        type: string,  required: true, allowed: [paid, shipped, delivered, cancelled]}
+  - {name: quantity,      type: integer, required: true, min: 1, max: 100}
+  - {name: unit_price,    type: decimal, required: true, min: 0}
+  - {name: net_amount,    type: decimal, required: true, min: 0}

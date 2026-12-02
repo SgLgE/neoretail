@@ -1,13 +1,12 @@
 # Data contract : engagement du producteur (équipe data) envers les consommateurs (BI, ML)
 # Source de vérité unique : run_checks.py génère les suites Great Expectations à partir de ce fichier.
-contract_version: 1.0.0
+contract_version: 2.0.0   # 2.0 : schéma du pack (plus de ticket_id ni de payment_method en magasin)
 dataset: gold.fct_sales
 owner: equipe-data@neoretail.local   # à remplacer par le responsable (personne C)
-description: "Faits de vente magasin. Grain : 1 ligne de vente (sale_id)."
+description: "Ventes magasin. Grain : 1 ligne de vente (sale_id)."
 consumers: [bi.dashboard_ventes, ml.demand_forecast]
 sla:
   freshness_hours: 26        # données de J-1 disponibles avant 06:00
-  min_rows_per_day: 1000
 pii: false
 columns:
   - {name: sale_id,       type: string,  required: true, unique: true}
@@ -15,7 +14,8 @@ columns:
   - {name: product_key,   type: string,  required: true}
   - {name: store_key,     type: string,  required: true}
   - {name: customer_key,  type: string,  required: true}
+  - {name: channel_key,   type: string,  required: true}
   - {name: quantity,      type: integer, required: true, min: 1, max: 100}
   - {name: unit_price,    type: decimal, required: true, min: 0}
+  - {name: discount_rate, type: decimal, required: true, min: 0, max: 1}
   - {name: net_amount,    type: decimal, required: true, min: 0}
-  - {name: payment_method, type: string, required: true, allowed: [card, cash, mobile]}

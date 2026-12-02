@@ -1,0 +1,9 @@
+contract_version: 1.0.0
+dataset: gold.dim_channel
+owner: equipe-data@neoretail.local
+description: Canaux de vente (Type 0, statique).
+consumers: [bi.dashboard_ventes]
+columns:
+  - {name: channel_key,   type: string, required: true, unique: true}
+  - {name: channel,       type: string, required: true, unique: true, allowed: [store, web, mobile, marketplace]}
+  - {name: channel_group, type: string, required: true, allowed: [physique, digital]}

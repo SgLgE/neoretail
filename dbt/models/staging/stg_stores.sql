@@ -1,9 +1,12 @@
+-- Silver : dernier snapshot du référentiel magasins.
+with src as (
+    {{ latest_snapshot('stores') }}
+)
 select
     store_id,
-    store_name,
     city,
-    region,
-    try_cast(surface_m2 as integer) as surface_m2,
-    try_cast(opened_at as date)     as opened_at
-from {{ source('bronze', 'stores') }}
-where _ingest_date = (select max(_ingest_date) from {{ source('bronze', 'stores') }})
+    format,
+    try_cast(is_active as boolean) as is_active,
+    _partition_date                as _snapshot_date
+from src
+qualify row_number() over (partition by store_id order by _ingested_at desc) = 1

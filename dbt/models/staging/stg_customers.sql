@@ -1,13 +1,15 @@
--- Aucune donnée personnelle en clair : email/téléphone/nom déjà pseudonymisés en Bronze
+-- Silver : dernier snapshot du référentiel clients. Aucune donnée directement identifiante
+-- (customer_id pseudonymisé, email/téléphone/customer_key supprimés dès Bronze).
+with src as (
+    {{ latest_snapshot('customers') }}
+)
 select
-    customer_id,
-    email_hash,
-    phone_hash,
-    try_cast(birth_year as integer)     as birth_year,
-    postal_code,
-    city,
-    loyalty_tier,
-    try_cast(created_at as date)        as customer_since,
-    _ingest_date
-from {{ source('bronze', 'customers') }}
-where _ingest_date = (select max(_ingest_date) from {{ source('bronze', 'customers') }})
+    customer_id_hash,
+    nullif(trim(region), '')                 as region,      -- ~100 NULL voulus par le pack (règle qualité)
+    segment,
+    try_cast(signup_date as date)            as signup_date,
+    try_cast(consent_marketing as boolean)   as consent_marketing,
+    try_cast(is_active as boolean)           as is_active,
+    _partition_date                          as _snapshot_date
+from src
+qualify row_number() over (partition by customer_id_hash order by _ingested_at desc) = 1

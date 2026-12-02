@@ -12,10 +12,10 @@ Projet M2 Data Engineer 2025–2026. Il s'agit d'une plateforme data unifiée po
 ```
 Sources                  Bronze (Delta/MinIO)      Silver (dbt)          Gold (dbt, étoile)        Usages
 ─────────                ────────────────────      ────────────          ──────────────────        ──────
-POS CSV  ─┐                                                                                        Metabase (KPI)
-Retours  ─┼─ Airflow ──► bronze/pos_sales …   ──►  stg_* (typage,   ──►  dim_* / fct_*      ──►   Forecast ML (MLflow)
-Stock    ─┤  (batch)     (partition/jour,          dédoublonnage)        kpi_daily                Grafana (SLO)
-Référent.─┘              PII pseudonymisées)       int_* (règles)        forecast_demand
+POS, cdes ┐                                                                                        Metabase (KPI)
+Retours   ┼─ Airflow ──► bronze/pos_sales …   ──►  stg_* (typage,   ──►  dim_* / fct_*      ──►   Forecast ML (MLflow)
+ERP, CDC  ┤  (batch)     (partition/jour,          dédoublonnage)        kpi_daily, kpi_channel   Grafana (SLO)
+Référent. ┘              PII pseudonymisées)       int_* + quarantaine   forecast_demand
 Clickstream ─ Kafka ──► bronze/clickstream                               ▲
              (Redpanda)  (consumer Python)                               │ Great Expectations (data contracts)
 ```

@@ -1,11 +1,13 @@
+-- Dimension produit (SCD1). Hiérarchie produit -> sous-catégorie -> catégorie.
 select
-    md5(product_id)  as product_key,
+    {{ surrogate_key('product_id') }} as product_key,
     product_id,
-    product_name,
+    sku,
     brand,
     subcategory,
-    category,         -- hiérarchie produit -> sous-catégorie -> catégorie
+    category,
     list_price,
     unit_cost,
+    vat_rate,
     is_active
 from {{ ref('stg_products') }}

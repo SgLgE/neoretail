@@ -70,9 +70,14 @@ def main() -> None:
 
     # Retours des jours retenus + quelques retours sur commandes annulées (règle bloquante)
     cancelled = set(orders.loc[orders["status"] == "cancelled", "order_id"])
+    # retours datés avant leur commande, sur commandes NON annulées (anomalie "warn" visible en Gold)
+    with_order = returns.merge(orders[["order_id", "order_ts", "status"]], on="order_id")
+    before_order = with_order[(with_order["return_ts"] < with_order["order_ts"])
+                              & (with_order["status"] != "cancelled")][returns.columns]
     s_returns = pd.concat([
         per_day_sample(returns, "return_ts", 40),
         returns[returns["order_id"].isin(cancelled)].head(5),
+        before_order.head(5),
     ]).drop_duplicates("return_id")
 
     # Commandes des jours retenus + commandes liées aux retours + quelques commandes sans lignes

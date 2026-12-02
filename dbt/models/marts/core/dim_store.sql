@@ -1,4 +1,8 @@
+-- Dimension magasin (SCD1).
 select
-    md5(store_id) as store_key,
-    store_id, store_name, city, region, surface_m2, opened_at
+    {{ surrogate_key('store_id') }} as store_key,
+    store_id,
+    city,
+    format,          -- hyper | super | proximity | outlet
+    is_active
 from {{ ref('stg_stores') }}
