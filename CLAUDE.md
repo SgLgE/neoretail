@@ -41,7 +41,12 @@ incident simulé + reprise) · post-mortem 1 page (3 risques + mitigations).
   dictionnaire, ADR), régénérées par la tâche `publish_docs` du DAG. `docs/data_dictionary.md` est GÉNÉRÉ
   (`scripts/gen_data_dictionary.py` : descriptions dbt de `_marts.yml` + contrats + types) ; la CI vérifie qu'il est
   à jour → toute modif de colonne Gold = mettre à jour `_marts.yml` puis régénérer.
-- `ml/` : `train_forecast.py` (HGB, MLflow, gate MAPE < 15 %), `predict_batch.py` → `gold.forecast_demand`.
+- `ml/` : forecast omnicanal catégorie × jour (ADR 0006). `train_forecast.py` : HGB régularisé + quantiles P10/P90,
+  baselines naïf J-7 / moyenne mobile 28, diagnostics de saisonnalité loggés, gate (MAPE < 15 % ET < naïf ET ≤ meilleure
+  baseline + 0,5 pt) → registry `neoretail_demand_forecast`. `predict_batch.py --as-of` → `gold.forecast_demand`
+  (une origine par run). MLflow 3 : modèles = logged models `models:/m-…` (résolus via `search_logged_models` ;
+  `runs:/<run>/model` n'existe plus et BLOQUE). `airflow dags test neoretail_ml_daily 2026-08-31T03:00:00+00:00`
+  (pas minuit, sinon le sensor attend un run batch inexistant).
 - `bi/publish_gold.py` : copie Gold DuckDB → Postgres `serving` (rôle lecture seule `bi_reader`) pour Metabase.
 - `docs/` : ADR 0001–0003, `slo.md`, `data_dictionary.md`, `architecture.md` (brouillon), `team_plan.md`.
 - CI GitHub Actions : ruff (règles explicites, version épinglée), pytest, pipeline e2e hors Docker, dbt build,
@@ -77,7 +82,8 @@ Grafana :3001 · Prometheus :9090 · métriques consumer :8000/metrics.
   Brancher le secteur ou lancer `caffeinate -i` pendant les longs traitements.
 - Données = **pack du prof**, décompressé dans `data/pack/neoretail_bigdata_pack/` (hors Git). Le générateur
   maison est supprimé. Tests et CI utilisent `tests/fixtures/pack_sample/` (~100 Ko, FK cohérentes).
-- ML : MAPE 18 % (baseline naïve J-7 : 21 %) sur données générées ; jamais lancé dans Docker.
+- ML (Docker, pack) : MAPE 4,79 % (naïf J-7 6,89 %, moyenne mobile 4,81 %), backtest 25–31/08 MAPE 4,6 %,
+  couverture P10–P90 76 %. DAG ML 4/4 vert.
 
 ## Pack de données fourni par le prof (À INTÉGRER — priorité n°1)
 Fichier `neoretail bigdata pack M2-20261202.zip` → à décompresser dans `data/pack/` (hors Git, ~90 Mo).
@@ -119,8 +125,12 @@ Workflow : après chaque étape, `make lint` + `make test`, puis commit, push si
 - [x] **D. Rejeu clickstream** (fait avant C) : `streaming/replay_pack.py` remplace le simulateur (supprimé),
   consumer adapté, 5 tests streaming sans Kafka, `make e2e-check` (scripts/e2e_check.py). Validé dans Docker
   (voir État actuel). Correctif : `make backfill` inclut le jour END (DAG à 02:00 → borne `END`T23:59:59).
-- [ ] **E. Finitions** : README, run Docker complet (`make clean up load-history backfill`), ML adapté
-  (features sur fct_sales magasin seulement : envisager la demande omnicanale).
+- [ ] **E. Finitions** : README, run Docker complet (`make clean up load-history backfill`).
+
+## Étapes suivantes (demandées le 2026-12-02)
+- [x] **ML** (option « forecast omnicanal » choisie) : voir ADR 0006 et État actuel.
+- [ ] **Observabilité** : alertes Grafana + mesure des SLO.
+- [ ] **Incident simulé + reprise** pour la démo (commandes à taper).
 
 ## Reste à faire (ordre de priorité)
 1. Intégrer le pack (voir avancement ci-dessus) : ingestion `.csv.gz` → Bronze (nouvelles sources orders, order_items, gl_entries, cdc),

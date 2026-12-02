@@ -30,7 +30,8 @@ make pack         # décompresse le pack de données du prof dans data/pack/ (PA
 make up           # construit et démarre la plateforme (~5 min la 1re fois)
 make load-history # charge tout l'historique du pack en Bronze (une fois, rejouable sans doublon)
 make backfill     # rejoue le DAG quotidien sur 2026-08-25..31 : Bronze -> Silver -> Gold -> qualité -> BI
-make train        # entraîne le forecast (MLflow)
+make train        # entraîne le forecast omnicanal (MLflow :5050, gate MAPE < 15 %)
+make predict      # prévisions J+1..J+7 (+ P10/P90) -> gold.forecast_demand -> Metabase
 make predict      # prévisions J+1..J+7 publiées pour le dashboard
 ```
 

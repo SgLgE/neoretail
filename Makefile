@@ -7,6 +7,7 @@ AF := $(COMPOSE) exec airflow-scheduler
 # Pack de données du prof (hors Git) et fenêtre de rejeu quotidien par défaut (fin de période du pack)
 PACK_ZIP ?= $(HOME)/Downloads/neoretail bigdata pack M2-20261202.zip
 START ?= 2026-08-25
+AS_OF ?= 2026-08-24
 END ?= 2026-08-31
 
 .DEFAULT_GOAL := help
@@ -70,11 +71,11 @@ dictionary: ## Régénère docs/data_dictionary.md (descriptions dbt + contrats 
 quality: ## Contrôles Great Expectations sur le jour END (data docs dans quality/gx/, servies sur :8082)
 	$(AF) bash -c "cd /opt/airflow/quality && python run_checks.py --ds $(END)"
 
-train: ## Entraîne le modèle de forecast (MLflow)
+train: ## Entraîne le forecast omnicanal (MLflow :5050) ; promu dans le registry si MAPE < 15 % et < naïf J-7
 	$(AF) bash -c "cd /opt/airflow/ml && python train_forecast.py"
 
-predict: ## Inférence batch J+1..J+7 puis publication BI
-	$(AF) bash -c "cd /opt/airflow/ml && python predict_batch.py && python /opt/airflow/bi/publish_gold.py --tables forecast_demand"
+predict: ## Prévisions J+1..J+7 depuis AS_OF (défaut 2026-08-24 : comparables au réalisé du 25 au 31) + publication BI
+	$(AF) bash -c "cd /opt/airflow/ml && python predict_batch.py --as-of $(AS_OF) && python /opt/airflow/bi/publish_gold.py --tables forecast_demand"
 
 test: ## Tests unitaires Python
 	$(PYTHON) -m pytest -q
