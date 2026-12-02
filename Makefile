@@ -8,10 +8,11 @@ AF := $(COMPOSE) exec airflow-scheduler
 PACK_ZIP ?= $(HOME)/Downloads/neoretail bigdata pack M2-20261202.zip
 START ?= 2026-08-25
 AS_OF ?= 2026-08-24
+DS ?= $(END)
 END ?= 2026-08-31
 
 .DEFAULT_GOAL := help
-.PHONY: slo help env pack pack-sample load-history e2e-check docs dictionary up down restart ps logs clean backfill quality train predict test lint
+.PHONY: slo incident-stream recover-stream incident-batch recover-batch help env pack pack-sample load-history e2e-check docs dictionary up down restart ps logs clean backfill quality train predict test lint
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n",$$1,$$2}'
@@ -86,3 +87,36 @@ lint: ## Lint Python + parsing dbt
 
 slo: ## Mesure les SLO depuis Prometheus (WINDOW=24h) -> reports/slo_<date>.md ; exit 1 si un SLO est violé
 	$(PYTHON) scripts/slo_report.py --window $(or $(WINDOW),24h)
+
+# --- Incidents simulés + reprise (démo L8) : docs/incident_runbook.md -------------------------------------
+BATCH_TASKS := ^(dbt_deps|dbt_build|quality_checks|publish_gold_to_serving|publish_docs|record_slo_metrics)$$
+
+incident-stream: ## INCIDENT A : consumer en panne pendant un pic (N=60000 messages renvoyés par le producteur)
+	$(COMPOSE) stop consumer
+	$(COMPOSE) run --rm --no-deps producer python replay_pack.py --no-resume --limit $(or $(N),60000) --rate 2000 --corrupt-rate 0
+	@echo ">>> Consumer arrêté, messages en attente dans Kafka. Grafana : ClickstreamConsumerDown sous ~2 min."
+
+recover-stream: ## REPRISE A : redémarre le consumer (reprise au dernier offset commité) et attend lag = 0
+	$(COMPOSE) start consumer
+	@until curl -sf localhost:8000/metrics | grep -q '^clickstream_consumer_lag 0.0'; do \
+		curl -s localhost:8000/metrics | grep -E '^clickstream_(consumer_lag|messages_total) ' | tr '\n' ' '; echo; sleep 5; done
+	@echo ">>> Lag = 0 : tout le backlog est en Bronze. Vérifier : make e2e-check"
+
+incident-batch: ## INCIDENT B : livraison pos_sales du jour DS corrompue (RATIO=0.3) -> dbt + qualité (échec attendu)
+	$(AF) python /opt/airflow/scripts/incident.py corrupt-delivery --ds $(DS) --ratio $(or $(RATIO),0.3)
+	@# tâches du DAG rejouées une à une SANS l'ingestion (sinon la source saine écraserait l'incident) ;
+	@# états enregistrés dans Airflow (UI + métriques). Arrêt à la première tâche en échec : Gold non publié.
+	@for t in dbt_deps dbt_build quality_checks; do \
+		echo ">>> tâche $$t"; \
+		$(AF) airflow tasks run neoretail_batch_daily $$t $(DS)T02:00:00+00:00 --local -A -f >/dev/null 2>&1; \
+		state=$$($(AF) airflow tasks state neoretail_batch_daily $$t $(DS)T02:00:00+00:00 2>/dev/null | tail -1); \
+		echo "    état : $$state"; [ "$$state" = "success" ] || break; done
+	-$(AF) bash -c "cd /opt/airflow/quality && python -c \"import json;r=json.load(open('reports/quality_$(DS).json'));[print(' ', c['source'], format(c['ratio'], '.1%'), 'OK' if c['success'] else 'KO') for c in r['completeness']]\""
+	$(AF) python /opt/airflow/scripts/incident.py quarantine --ds $(DS)
+	@echo ">>> Attendu : quality_checks KO (complétude pos_sales du jour), Gold NON publié (Metabase garde la veille)."
+
+recover-batch: ## REPRISE B : rejoue le DAG complet du jour DS (ré-ingestion idempotente depuis la source saine)
+	$(AF) airflow dags backfill neoretail_batch_daily -s $(DS) -e $(DS)T23:59:59 --reset-dagruns -y 2>&1 \
+		| grep -E "backfill progress" | tail -1
+	$(AF) python /opt/airflow/scripts/incident.py quarantine --ds $(DS)
+

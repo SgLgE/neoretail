@@ -134,7 +134,15 @@ Workflow : après chaque étape, `make lint` + `make test`, puis commit, push si
   (:8099, `data/alerts/alerts.jsonl`), dashboard « NeoRetail — SLO & alerting » (accueil Grafana), `make slo`.
   Testé : consumer arrêté → FIRING en ~2 min, RESOLVED < 1 min après redémarrage. Piège : statsd-exporter lit son
   mapping au démarrage seulement (`docker compose restart statsd-exporter` après modif).
-- [ ] **Incident simulé + reprise** pour la démo (commandes à taper).
+- [x] **Incidents simulés + reprise** (`docs/incident_runbook.md`, testés dans Docker) :
+  A `make incident-stream` / `make recover-stream` (consumer KO + rafale 60k → ConsumerDown FIRING ~1 min 30,
+  rattrapage 20 s, RESOLVED, doublons absorbés en Silver) ; B `make incident-batch` / `make recover-batch`
+  (livraison pos_sales du 31/08 corrompue 30 % → quarantaine unknown_store, quality KO, Gold non publié, alertes
+  Completeness + QualityBlocking ; reprise = DAG du jour rejoué, 500 000 ventes exactes). Complétude désormais
+  mesurée sur le JOUR traité (sur l'historique, 257 lignes = 0,05 % : invisible). Piège : `backfill -t` inclut
+  l'amont sauf `-i`, et `-i` ignore aussi les dépendances internes (dbt_build ∥ publish_docs → verrou DuckDB) →
+  `airflow tasks run --local -A -f` tâche par tâche. e2e-check lit la DLQ via les offsets Redpanda (Prometheus).
+  Bronze clickstream contient maintenant ~59 700 doublons volontaires (démo A) + 312 évts de DLQ récupérés.
 
 ## Reste à faire (ordre de priorité)
 1. Intégrer le pack (voir avancement ci-dessus) : ingestion `.csv.gz` → Bronze (nouvelles sources orders, order_items, gl_entries, cdc),

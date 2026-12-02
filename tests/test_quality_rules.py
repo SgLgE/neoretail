@@ -48,6 +48,24 @@ def test_completeness_ratio_from_quarantine(tmp_path):
     assert res["ratio"] == 0.96 and res["success"] and res["quarantined"] == 4
 
 
+def test_completeness_is_measured_on_the_processed_day(tmp_path):
+    """Une livraison du jour corrompue à 50 % doit échouer même si l'historique reste à > 99 %."""
+    con = duckdb.connect()
+    con.execute("create schema silver")
+    con.execute("create table silver.stg_pos_sales as select range as id, "
+                "case when range < 990 then date '2026-08-30' else date '2026-08-31' end as _partition_date "
+                "from range(1000)")
+    con.execute("create table silver.dq_quarantine as select 'pos_sales' as source_table, "
+                "date '2026-08-31' as record_date from range(5)")
+    cfg = tmp_path / "c.yml"
+    cfg.write_text(yaml.safe_dump({"sources": {"pos_sales": {"total": "silver.stg_pos_sales", "min_ratio": 0.99}}}))
+    (day,) = run_checks.check_completeness(con, str(cfg), "2026-08-31")
+    assert day["total"] == 10 and day["ratio"] == 0.5 and not day["success"]
+    assert day["ratio_history"] == 0.995
+    (other,) = run_checks.check_completeness(con, str(cfg), "2026-08-30")
+    assert other["ratio"] == 1 and other["success"]
+
+
 def test_all_contracts_are_valid():
     assert len(CONTRACTS) >= 12
     for path in CONTRACTS:

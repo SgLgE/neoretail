@@ -47,6 +47,23 @@ def consumer_metric(name: str) -> int | None:
     return None
 
 
+def dlq_messages() -> int | None:
+    """Messages dans le topic DLQ (offsets Redpanda via Prometheus : persistant, contrairement au compteur
+    du consumer remis à zéro à chaque redémarrage). Repli : compteur du consumer."""
+    import json
+    import urllib.parse
+    import urllib.request
+    q = urllib.parse.urlencode({"query": 'sum(redpanda_kafka_max_offset{redpanda_topic="clickstream.events.dlq"})'})
+    try:
+        url = os.getenv("PROMETHEUS_URL", "http://prometheus:9090") + "/api/v1/query?" + q
+        res = json.load(urllib.request.urlopen(url, timeout=3))["data"]["result"]
+        if res:
+            return int(float(res[0]["value"][1]))
+    except OSError:
+        pass
+    return consumer_metric("clickstream_dlq_total")
+
+
 def bronze() -> None:
     print("1. Bronze (Delta sur", settings.lake_root, ")")
     for table in [*SOURCES, "clickstream"]:
@@ -58,12 +75,14 @@ def bronze() -> None:
         df = dt.to_pyarrow_dataset()
         n = df.count_rows()
         if table == "clickstream":
-            dlq = consumer_metric("clickstream_dlq_total")
+            dlq = dlq_messages()
             n_ids = len(df.to_table(columns=["event_id"]).column(0).unique())
             detail = f"{n_ids} event_id distincts, {n - n_ids} doublon(s) at-least-once (dédoublonnés en Silver)"
             if dlq is not None:
                 detail += f" ; + {dlq} en DLQ = {n_ids + dlq} / {CLICKSTREAM_TOTAL} rejoués"
-            check(n > 0, f"{table:<17} {n:>9} événements : {detail}")
+            # aucune perte : chaque message rejoué est soit en Bronze, soit en DLQ
+            complete = dlq is None or n_ids + dlq >= CLICKSTREAM_TOTAL
+            check(n > 0 and complete, f"{table:<17} {n:>9} événements : {detail}")
         elif SOURCES[table].is_referential:
             snapshots = len(set(df.to_table(columns=["_partition_date"]).column(0).to_pylist()))
             per_snapshot = n // max(snapshots, 1)

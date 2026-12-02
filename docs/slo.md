@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | 1 | **Fraîcheur Gold** | Données de J-1 disponibles à 06:00 ; dernier run complet il y a moins de 26 h | `slo:gold_freshness:hours` (poussé par la tâche `record_slo_metrics`, après qualité OK et publication) ; fraîcheur des contrats (`sla.freshness_column` ≥ ds, bloquante) | `GoldDataStale` (critical), `AirflowTaskFailed` (critical), `AirflowTaskRetrying` (warning) |
 | 2 | **Latence streaming** | p95 < 60 s entre l'envoi Kafka et l'écriture Bronze | `slo:streaming_latency_seconds:p95_1h` / `_24h` | `ClickstreamLatencyHigh` (warning), `ClickstreamConsumerLagHigh` (warning), `ClickstreamDeltaWriteErrors` (critical) |
-| 3 | **Complétude** | ≥ 99 % des ventes et commandes en Gold (bloquant) ; ≥ 95 % des retours (warn) | `neoretail_completeness_ratio{source,severity}` = 1 − quarantaine / lignes sources | `CompletenessBelowTarget` (critical) |
+| 3 | **Complétude** | ≥ 99 % des ventes et commandes en Gold (bloquant) ; ≥ 95 % des retours (warn) | `neoretail_completeness_ratio{source,severity}` = 1 − quarantaine / lignes sources **du jour traité** (`_partition_date = ds`) ; `…_ratio_history` pour information | `CompletenessBelowTarget` (critical) |
 | 4 | **Qualité** | 100 % des règles bloquantes des contrats Gold ; couverture > 80 % ; règles warn suivies | `neoretail_quality_success`, `neoretail_quality_gold_coverage`, `neoretail_quality_warnings` | `QualityBlockingRulesFailed` (critical) |
 | 5 | **Disponibilité du streaming** | Consumer actif ≥ 99 % du temps | `slo:streaming_availability:ratio_{1h,24h,7d}`, budget d'erreur `…:error_budget_remaining_7d` | `ClickstreamConsumerDown` (critical) |
 | 6 | **DLQ** | < 2 % des messages | `slo:dlq:ratio_{1h,24h}` | `ClickstreamDLQRatioHigh` (warning) |
@@ -41,6 +41,8 @@ quality_checks / record_slo_metrics / train ─► Pushgateway ─┼─► Prom
 | 5 · Disponibilité consumer | ≥ 99 % | 96,3 % | ❌ |
 | 6 · Part DLQ | < 2 % | 0,49 % (0,5 % de corruption injectée volontairement) | ✅ |
 | ML · MAPE forecast | < 15 % | 4,79 % (naïf J-7 : 6,89 %) | ✅ |
+
+Scénarios d'incident et de reprise pour la démo : `docs/incident_runbook.md`.
 
 Le SLO 5 est violé volontairement : c'est le test de la chaîne d'alerte.
 - Le consumer a été arrêté pendant 2 minutes.

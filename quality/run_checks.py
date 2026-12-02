@@ -82,20 +82,36 @@ def check_freshness(contract: dict, df, ds: str) -> dict | None:
     return {"column": col, "latest": str(latest), "expected_at_least": str(expected), "success": bool(ok)}
 
 
-def check_completeness(con, path: str) -> list[dict]:
-    """SLO complétude : 1 - lignes en quarantaine / lignes sources, par source (quality/completeness.yml)."""
+def check_completeness(con, path: str, ds: str | None = None) -> list[dict]:
+    """SLO complétude : 1 - lignes en quarantaine / lignes sources, par source (quality/completeness.yml).
+
+    Le ratio qui décide (`ratio`) porte sur le JOUR TRAITÉ (`_partition_date = ds`, quarantaine sur
+    `record_date = ds`) : une livraison quotidienne corrompue est détectée même si elle pèse peu sur
+    l'historique. `ratio_history` (tout l'historique) est donné à titre d'information. Jour sans ligne : 1.
+    """
     if not os.path.exists(path):
         return []
     with open(path, encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
-    quarantined = dict(con.execute("select source_table, count(*) from silver.dq_quarantine group by 1").fetchall())
+    q_hist = dict(con.execute("select source_table, count(*) from silver.dq_quarantine group by 1").fetchall())
+    q_day = dict(con.execute("select source_table, count(*) from silver.dq_quarantine "
+                             "where cast(record_date as date) = cast(? as date) group by 1", [ds]).fetchall()
+                 ) if ds else {}
     out = []
     for source, rule in cfg["sources"].items():
-        total = con.execute(f"select count(*) from {rule['total']}").fetchone()[0]
-        ratio = 1 - quarantined.get(source, 0) / total if total else 1.0
-        out.append({"source": source, "total": total, "quarantined": quarantined.get(source, 0),
-                    "ratio": round(ratio, 5), "min_ratio": rule["min_ratio"],
-                    "severity": rule.get("severity", "error"), "success": ratio >= rule["min_ratio"]})
+        total_hist = con.execute(f"select count(*) from {rule['total']}").fetchone()[0]
+        ratio_hist = 1 - q_hist.get(source, 0) / total_hist if total_hist else 1.0
+        if ds:
+            total = con.execute(f"select count(*) from {rule['total']} "
+                                "where cast(_partition_date as date) = cast(? as date)", [ds]).fetchone()[0]
+            quarantined = q_day.get(source, 0)
+        else:
+            total, quarantined = total_hist, q_hist.get(source, 0)
+        ratio = 1 - quarantined / total if total else 1.0
+        out.append({"source": source, "scope": f"jour {ds}" if ds else "historique", "total": total,
+                    "quarantined": quarantined, "ratio": round(ratio, 5), "ratio_history": round(ratio_hist, 5),
+                    "min_ratio": rule["min_ratio"], "severity": rule.get("severity", "error"),
+                    "success": ratio >= rule["min_ratio"]})
     return out
 
 
@@ -140,11 +156,13 @@ def push_metrics(summary: dict) -> None:
         "neoretail_quality_ds_timestamp": ds_ts,
         "neoretail_completeness_ratio": [({"source": c["source"], "severity": c["severity"]}, c["ratio"])
                                          for c in summary["completeness"]],
+        "neoretail_completeness_ratio_history": [({"source": c["source"]}, c["ratio_history"])
+                                                 for c in summary["completeness"]],
         "neoretail_quality_dataset_success": [({"dataset": d["dataset"]}, float(d["success"]))
                                               for d in summary["datasets"]],
     }, help_text={
         "neoretail_quality_success": "1 si toutes les règles bloquantes du jour traité passent (SLO 4)",
-        "neoretail_completeness_ratio": "1 - lignes en quarantaine / lignes sources (SLO 3)",
+        "neoretail_completeness_ratio": "1 - quarantaine / lignes sources du jour traité (SLO 3)",
         "neoretail_quality_stale_datasets": "tables Gold dont la fraîcheur est KO (SLO 1)",
     })
 
@@ -211,12 +229,12 @@ def main() -> int:
               f" bloquantes, {len(warn_exps) - len(warnings)}/{len(warn_exps)} warn{extra}")
 
     # Complétude (SLO 3) : part des lignes sources arrivées en Gold
-    summary["completeness"] = check_completeness(con, args.completeness)
+    summary["completeness"] = check_completeness(con, args.completeness, args.ds)
     for c in summary["completeness"]:
         tag = "OK " if c["success"] else ("KO " if c["severity"] == "error" else "WARN")
         all_ok &= c["success"] or c["severity"] != "error"
         print(f"[{tag}] complétude {c['source']:<12} {c['ratio']:.2%} (min {c['min_ratio']:.0%}, "
-              f"{c['quarantined']} en quarantaine / {c['total']})")
+              f"{c['quarantined']} en quarantaine / {c['total']} le {args.ds} ; historique {c['ratio_history']:.2%})")
 
     # Couverture qualité des tables Gold (objectif barème : > 80 %)
     gold_tables = {r[0] for r in con.execute(
