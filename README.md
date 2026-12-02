@@ -32,6 +32,7 @@ make load-history # charge tout l'historique du pack en Bronze (une fois, rejoua
 make backfill     # rejoue le DAG quotidien sur 2026-08-25..31 : Bronze -> Silver -> Gold -> qualité -> BI
 make train        # entraîne le forecast omnicanal (MLflow :5050, gate MAPE < 15 %)
 make predict      # prévisions J+1..J+7 (+ P10/P90) -> gold.forecast_demand -> Metabase
+make bi-setup     # provisionne Metabase : connexion bi_reader + dashboard « NeoRetail — Pilotage »
 make slo          # mesure des SLO depuis Prometheus (rapport reports/slo_<date>.md)
 make predict      # prévisions J+1..J+7 publiées pour le dashboard
 ```
@@ -51,7 +52,7 @@ reprend là où il s'était arrêté après un `make down` / `make up`. `make e2
 | Grafana (dashboard SLO, alertes) | http://localhost:3001 | admin / admin |
 | Alert-sink (notifications reçues) | http://localhost:8099 | — |
 | Pushgateway | http://localhost:9091 | — |
-| Metabase | http://localhost:3000 | à créer au 1er lancement |
+| Metabase (dashboard « NeoRetail — Pilotage ») | http://localhost:3000 | `admin@neoretail.local` / `NeoRetail-BI-2026` (créé par `make bi-setup`) |
 | Grafana | http://localhost:3001 | admin / voir `.env` |
 | Prometheus | http://localhost:9090 | — |
 | Docs publiées (dbt docs + lineage, data docs GE, dictionnaire) | http://localhost:8082 | régénérées à chaque run du DAG, ou `make docs` |

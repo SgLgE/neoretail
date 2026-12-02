@@ -203,6 +203,10 @@ services:
   metabase:
     image: metabase/metabase:v0.52.4
     profiles: [bi]
+    environment:
+      MB_DB_FILE: /metabase-data/metabase.db   # base applicative persistée (dashboards) ; provisioning : make bi-setup
+      MB_SITE_LOCALE: fr
+    volumes: [metabase-data:/metabase-data]
     ports: ["3000:3000"]
     depends_on: {postgres: {condition: service_healthy}}
 
@@ -253,5 +257,6 @@ volumes:
   minio-data:
   redpanda-data:
   pushgateway-data:
+  metabase-data:
   mlflow-data:
   warehouse:

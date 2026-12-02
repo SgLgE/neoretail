@@ -12,7 +12,7 @@ DS ?= $(END)
 END ?= 2026-08-31
 
 .DEFAULT_GOAL := help
-.PHONY: slo incident-stream recover-stream incident-batch recover-batch help env pack pack-sample load-history e2e-check docs dictionary up down restart ps logs clean backfill quality train predict test lint
+.PHONY: bi-setup slo incident-stream recover-stream incident-batch recover-batch help env pack pack-sample load-history e2e-check docs dictionary up down restart ps logs clean backfill quality train predict test lint
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n",$$1,$$2}'
@@ -84,6 +84,9 @@ test: ## Tests unitaires Python
 lint: ## Lint Python + parsing dbt
 	ruff check .
 	cd dbt && DBT_TARGET=local dbt parse --profiles-dir .
+
+bi-setup: ## Provisionne Metabase (admin, base serving en bi_reader, dashboard « NeoRetail — Pilotage ») ; idempotent
+	python3 bi/setup_metabase.py
 
 slo: ## Mesure les SLO depuis Prometheus (WINDOW=24h) -> reports/slo_<date>.md ; exit 1 si un SLO est violé
 	$(PYTHON) scripts/slo_report.py --window $(or $(WINDOW),24h)

@@ -125,6 +125,11 @@ Workflow : après chaque étape, `make lint` + `make test`, puis commit, push si
 - [x] **D. Rejeu clickstream** (fait avant C) : `streaming/replay_pack.py` remplace le simulateur (supprimé),
   consumer adapté, 5 tests streaming sans Kafka, `make e2e-check` (scripts/e2e_check.py). Validé dans Docker
   (voir État actuel). Correctif : `make backfill` inclut le jour END (DAG à 02:00 → borne `END`T23:59:59).
+- [x] **BI Metabase** (ADR 0008) : `make bi-setup` (bi/setup_metabase.py, API REST, idempotent) → admin
+  `admin@neoretail.local` / `NeoRetail-BI-2026`, base `serving` en `bi_reader` (schéma gold, SELECT seul),
+  collection NeoRetail, 11 questions SQL natives, dashboard « NeoRetail — Pilotage » (http://localhost:3000/dashboard/2
+  sur l'install actuelle ; l'id peut changer après make clean, le script l'affiche). Base H2 persistée (volume
+  `metabase-data`). Valeurs 30 j : CA 11,1 M€, panier en ligne 318 €, retour 3,3 %, conversion 24,7 %, MAPE 4,6 %.
 - [ ] **E. Finitions** : README, run Docker complet (`make clean up load-history backfill`).
 
 ## Étapes suivantes (demandées le 2026-12-02)
@@ -151,7 +156,7 @@ Workflow : après chaque étape, `make lint` + `make test`, puis commit, push si
 2. Qualité : règles GE sur les incohérences ci-dessus, quarantaine, data docs publiées.
 3. ML : forecast (MAPE < 15 % atteignable mais demande sans saisonnalité — à expliquer) ou churn/retours ;
    entraînement + inférence dans la plateforme.
-4. BI Metabase : CA par canal, panier moyen, taux de retour, conversion web, prévision vs réel.
+4. ~~BI Metabase~~ : fait (make bi-setup).
 5. Observabilité : alertes Grafana, mesure des SLO ; incident simulé + reprise pour la démo.
 6. Bonus : SCD2 `dim_customer` avec le CDC ; Gold en Delta + catalogue dédié si le prof l'exige
    (question posée : DuckDB + dbt docs suffisent-ils comme metastore/catalogue ?).

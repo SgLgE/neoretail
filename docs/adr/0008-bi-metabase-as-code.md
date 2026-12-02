@@ -1,0 +1,24 @@
+# ADR 0008 — BI : dashboard Metabase provisionné par code, en lecture seule sur `serving`
+
+- **Statut :** accepté (déc. 2026)
+- **Contexte :** le dashboard (L6) doit survivre à `make clean`, et il doit pouvoir être relu en revue de code.
+  - Avant ce changement, la configuration de Metabase (comptes, connexions, questions) vivait seulement dans sa base H2 interne.
+  - Cette base n'avait pas de volume : elle était perdue à chaque recréation du conteneur.
+- **Décision :**
+  - `bi/setup_metabase.py` (`make bi-setup`) crée tout via l'API REST de Metabase, de façon idempotente : par nom, il met à jour ce qui existe déjà et ne duplique rien. Il crée :
+    - le compte administrateur ;
+    - la connexion à la base `serving`, limitée au schéma `gold` ;
+    - les questions en **SQL natif versionné** ;
+    - le dashboard.
+  - La connexion utilise le rôle Postgres **`bi_reader`** : `SELECT` sur `gold` uniquement, aucun droit d'écriture ni de `CREATE`, pas de superutilisateur. C'est le moindre privilège.
+  - La BI ne lit jamais le lakehouse. Elle lit `serving`, alimenté par `publish_gold_to_serving` **après** validation qualité. Une livraison corrompue n'atteint donc pas le dashboard (incident B du runbook).
+  - La base applicative de Metabase est persistée (volume `metabase-data`) pour garder les éventuelles modifications manuelles entre deux `make up`. La source de vérité reste le script.
+- **Conséquences :**
+  - (+) Le dashboard est reproductible en environ 3 minutes après `make clean`. Le premier démarrage de Metabase en prend environ 2.
+  - (+) Les KPI sont revus comme du code.
+  - (+) Le script exécute chaque question à la fin et s'arrête en erreur si une requête échoue.
+  - (−) Une modification faite à la main dans l'interface est écrasée au prochain `make bi-setup` pour les questions gérées. Il faut la reporter dans le script.
+  - (−) Le SQL natif ne profite pas des filtres interactifs du query builder de Metabase.
+- **Alternatives écartées :**
+  - Export ou import de la base H2 : un binaire opaque, non relisible.
+  - Questions construites avec le query builder (MBQL) : elles dépendent des identifiants internes des champs, qui changent à chaque synchronisation. Elles sont donc fragiles à provisionner.
