@@ -99,9 +99,9 @@ L'architecture suit le modèle **médaillon** d'un lakehouse, en cinq couches :
 
 | Zone | Technologie | Contenu | Règles |
 |---|---|---|---|
-| **Bronze** | Delta Lake (delta-rs) sur MinIO `s3://lakehouse/bronze/` | 10 tables : 9 batch + clickstream. Colonnes source en texte. Métadonnées `_partition_date` (date métier), `_ingested_at`, `_source` ; lineage Kafka `_kafka_partition/offset/ts`. | Append-only ou `replaceWhere` sur la partition du jour, donc **idempotent**. PII pseudonymisées, colonnes inutiles supprimées (minimisation). Historique Delta = *time travel* pour l'audit. |
+| **Bronze** | Delta Lake (delta-rs) sur MinIO `s3://lakehouse/bronze/` | 10 tables : 9 batch + clickstream. Colonnes source en texte. Métadonnées `_partition_date` (date métier), `_ingested_at`, `_source` ; lineage Kafka `_kafka_partition/offset/ts`. | Append-only ou `replaceWhere` sur la partition du jour, donc **idempotent**. PII pseudonymisées, colonnes inutiles supprimées (minimisation). Historique Delta = *time travel* pour l'audit, sauf sur les tables purgées au titre du RGPD (VACUUM, § 7.1). |
 | **Silver** | dbt-duckdb (lecture `delta_scan`) | 10 `stg_*` (typage, dédoublonnage par clé, dernier snapshot des référentiels). 4 `int_*` qui calculent les règles qualité. `dq_quarantine`. | Une ligne avec un défaut bloquant (`dq_issue`) va en **quarantaine** avec son motif. Un défaut connu de la source passe avec un indicateur `is_*` (warn). |
-| **Gold** | dbt-duckdb, puis copie dans Postgres `serving` | 5 dimensions, 5 faits, 2 tables de KPI, prévisions ML (13 tables publiées). | Clés de substitution (`surrogate_key`), grain documenté, contrat de données par table, 116 tests dbt. |
+| **Gold** | dbt-duckdb, puis copie dans Postgres `serving` | 5 dimensions, 5 faits, 2 tables de KPI, prévisions ML (13 tables publiées). | Clés de substitution (`surrogate_key`), grain documenté, contrat de données par table, 117 tests dbt. |
 
 **Pourquoi Silver et Gold ne sont pas en Delta** (ADR 0002) : DuckDB lit Delta nativement et matérialise Silver et Gold dans un fichier unique. Ce choix simplifie le développement local et la CI : pas de cluster Spark ni de metastore Hive. La contrepartie est **un seul écrivain** : le DAG impose `max_active_runs = 1`. Le passage à l'échelle est discuté au § 12.
 
@@ -118,10 +118,11 @@ Le DAG `neoretail_batch_daily` s'exécute **tous les jours à 02:00**, pour le j
     - La partition `_partition_date = ds` est réécrite par `replaceWhere`. Rejouer un jour ne crée jamais de doublon.
     - Les référentiels (clients, produits, magasins) sont chargés comme snapshot du jour.
     - Un **chargement historique** unique (`make load-history`, 3,37 M lignes en ~10 s) initialise Bronze avant les runs quotidiens (ADR 0004).
-2. **`dbt_build`** : modèles Silver et Gold, puis 116 tests dbt (unicité, non-nullité, relations, valeurs acceptées). Durée : ~12 s.
-3. **`quality_checks`** : contrats Great Expectations, fraîcheur et complétude du jour (§ 6). Durée : ~14 s. **Un échec bloque la suite.** Un SLA Airflow de 4 h garantit un Gold validé avant 06:00.
-4. **`publish_gold_to_serving`** : copie transactionnelle des tables Gold vers Postgres. Durée : ~1 min.
-5. **`publish_docs`** régénère le catalogue (dbt docs). **`record_slo_metrics`** pousse les SLI du run (§ 8).
+2. **`rgpd_erasure`** : les suppressions du CDC sont appliquées à Bronze (§ 7.1). Le snapshot du référentiel réintroduit chaque jour les clients effacés : la purge passe donc après chaque ingestion, avant dbt. Idempotente.
+3. **`dbt_build`** : modèles Silver et Gold, puis 117 tests dbt (unicité, non-nullité, relations, valeurs acceptées, effacement RGPD). Durée : ~12 s.
+4. **`quality_checks`** : contrats Great Expectations, fraîcheur et complétude du jour (§ 6). Durée : ~14 s. **Un échec bloque la suite.** Un SLA Airflow de 4 h garantit un Gold validé avant 06:00.
+5. **`publish_gold_to_serving`** : copie transactionnelle des tables Gold vers Postgres. Durée : ~1 min.
+6. **`publish_docs`** régénère le catalogue (dbt docs). **`record_slo_metrics`** pousse les SLI du run (§ 8).
 
 **Reprise.**
 
@@ -142,6 +143,7 @@ Le DAG `neoretail_ml_daily` (03:00) attend la fin du batch (sensor), réentraîn
 - **Broker.** Redpanda, compatible avec l'API Kafka. Topic `clickstream.events.v1` : 3 partitions, rétention 7 jours, volume persistant.
 - **Consumer.** Il traite des micro-batchs de 5 000 messages ou 10 s.
     - Un message invalide part dans la DLQ `clickstream.events.dlq` avec son motif : JSON cassé, champ manquant, `event_ts` illisible ou type inconnu.
+    - **Crash-only** : si l'écriture échoue 6 fois de suite (stockage indisponible), le consumer s'arrête sans committer. Docker le relance (`restart: unless-stopped`) et il reprend au dernier offset commité. Testé : MinIO coupé, relance automatique après ~1 min, rattrapage complet au retour de MinIO.
     - Les messages valides sont pseudonymisés puis écrits en Delta, partition `event_date`.
     - **Les offsets sont commités après l'écriture** : la livraison est *at-least-once* (ADR 0003). Un crash entre l'écriture et le commit rejoue le micro-batch. Les doublons sont absorbés en Silver : `stg_clickstream` garde une ligne par `event_id`.
 - **Résultats mesurés** (rejeu complet de 1 M d'événements en 8 min 18) :
@@ -241,7 +243,7 @@ S'y ajoute la **complétude** (`completeness.yml`), calculée **sur le jour trai
 - Métriques Prometheus.
 - Code retour 1 si une règle bloquante échoue, ce qui stoppe la publication.
 
-**Couverture : 13/13 tables Gold (100 %)**, plus 116 tests dbt sur Silver et Gold.
+**Couverture : 13/13 tables Gold (100 %)**, plus 117 tests dbt sur Silver et Gold.
 
 ## 6.2 Anomalies du pack : quarantaine ou warn
 
@@ -260,7 +262,7 @@ Le profilage du pack a révélé des incohérences voulues par l'énoncé. Chacu
 
 ## 6.3 Gouvernance, catalogue et lineage
 
-- **Catalogue et lineage.** `dbt docs` publié sur :8082 donne la description de chaque modèle et colonne, plus le **graphe de lineage** de la source Bronze jusqu'à la table Gold. Le lineage de ligne est porté par `_source`, `_ingested_at`, `_kafka_partition/offset` et le *time travel* Delta.
+- **Catalogue et lineage.** `dbt docs` publié sur :8082 donne la description de chaque modèle et colonne, plus le **graphe de lineage** de la source Bronze jusqu'à la table Gold. Le lineage de ligne est porté par `_source`, `_ingested_at`, `_kafka_partition/offset` et le *time travel* Delta (borné par la purge RGPD).
 - **Dictionnaire de données** (`docs/data_dictionary.md`). Il est **généré** à partir des descriptions dbt, des contrats et des types réels. La CI échoue s'il n'est pas à jour.
 - **Metastore.** Le catalogue est dbt (`manifest.json` et `catalog.json`) avec les métadonnées Delta. Il n'y a pas de Hive Metastore ni d'Unity Catalog : c'est une limite assumée (§ 12).
 
@@ -284,7 +286,12 @@ Le profilage du pack a révélé des incohérences voulues par l'énoncé. Chacu
 
 **Droits des personnes.**
 
-- **Effacement (art. 17).** Le flux CDC contient 986 suppressions. La cible est de les propager en Silver et Gold et de purger Bronze par `DELETE` Delta suivi d'un `VACUUM`. Ce n'est **pas encore implémenté** (§ 12). **Durées de conservation retenues** : données clients pseudonymisées conservées **3 ans après le dernier achat** (recommandation de la CNIL pour les clients et prospects), puis purgées ; clickstream brut en Bronze **13 mois** ; pièces comptables (ventes, écritures ERP) **10 ans** (obligation légale) ; les agrégats Gold sans donnée personnelle sont conservés sans limite. Les finalités, bases légales, durées et écarts sont consignés dans le **registre des traitements** (`docs/registre_traitements.md`).
+- **Effacement (art. 17).** Le flux CDC contient 986 suppressions, soit 985 clients. Elles sont appliquées à chaque run :
+    - la tâche `rgpd_erasure` (`src/neoretail/rgpd.py`) supprime le client du référentiel Bronze et retire ses mises à jour CDC (seule la trace de suppression reste, sans attributs : elle sert de liste d'opposition) ;
+    - ses transactions (commandes, ventes, clickstream) sont **conservées mais anonymisées** (`customer_id_hash` à NULL, membre UNKNOWN en Gold) : les montants et les KPI ne changent pas ;
+    - un `VACUUM` supprime physiquement les anciennes versions des fichiers. Le time travel vers les données effacées devient impossible (testé). Pour le clickstream, écrit en continu par le consumer, la rétention est d'une heure : l'effacement physique y est effectif au passage suivant, sous 24 h ;
+    - Silver applique aussi l'effacement (macro dbt `forget_erased`), et le test dbt `assert_rgpd_erasure_applied` vérifie qu'aucun client effacé ne subsiste en Silver ni en Gold.
+- **Durées de conservation retenues** : données clients pseudonymisées conservées **3 ans après le dernier achat** (recommandation de la CNIL pour les clients et prospects), puis purgées ; clickstream brut en Bronze **13 mois** ; pièces comptables (ventes, écritures ERP) **10 ans** (obligation légale) ; les agrégats Gold sans donnée personnelle sont conservés sans limite. Les finalités, bases légales, durées et écarts sont consignés dans le **registre des traitements** (`docs/registre_traitements.md`).
 - **Consentement.** `consent_marketing` est exposé dans `dim_customer` pour filtrer les usages marketing.
 
 ## 7.2 Sécurité de la plateforme
@@ -304,7 +311,7 @@ Le profilage du pack a révélé des incohérences voulues par l'énoncé. Chacu
     - Runs MLflow.
     - Journal des alertes (`data/alerts/alerts.jsonl`).
 - **Supply chain.**
-    - Images épinglées par version (sauf MinIO et aws-cli, voir post-mortem).
+    - Images épinglées par version ; MinIO et aws-cli par digest. Un test fait échouer la CI si une image externe flotte sur `latest`.
     - Ruff épinglé, dépendances Python figées dans `requirements*.txt`.
     - Prochaine étape : un scan de vulnérabilités des images (Trivy) dans la CI.
 
@@ -454,8 +461,8 @@ Backtest de l'inférence du 25 au 31/08 : MAPE 4,6 %, couverture P10–P90 de 76
 |---|---|---|
 | DuckDB = un seul écrivain (`max_active_runs = 1`) | Pas de parallélisme des runs, verrou si deux tâches dbt se chevauchent (rencontré pendant l'incident B) | Silver et Gold en Delta (dbt-spark ou dbt-duckdb + écriture Delta), ou entrepôt managé |
 | Dimensions en SCD1, CDC ingéré mais non appliqué | Pas d'historique des attributs clients | Snapshot dbt (SCD2) avec un ordre de séquence fiable |
-| Effacement RGPD non propagé | Non-conformité à l'art. 17 | Job de purge : `DELETE` Delta + `VACUUM` + reconstruction de Gold |
-| Images MinIO et aws-cli en `latest` | Rupture de build (déjà vécue, voir post-mortem) | Épingler par digest, miroir interne |
+| Durées de conservation non appliquées automatiquement | Conservation excessive (registre, § 7.1) | Tâche Airflow mensuelle de purge par partition `_partition_date` |
+| Images épinglées par digest, sans miroir interne | Un digest retiré du registre bloquerait le build | Miroir de registre interne |
 | Mono-nœud, LocalExecutor | Pas de haute disponibilité | CeleryExecutor ou KubernetesExecutor, services managés |
 | Secrets dans `.env` | Fuite si mauvaise manipulation | Coffre de secrets, rotation |
 
@@ -487,7 +494,7 @@ Backtest de l'inférence du 25 au 31/08 : MAPE 4,6 %, couverture P10–P90 de 76
 
 **Difficultés rencontrées** (détaillées dans le post-mortem) : images MinIO retirées de deux registres, port 5000 occupé par AirPlay, mise en veille du poste qui gèle Docker, incohérences massives du pack, complétude globale qui masquait l'incident B, verrou DuckDB pendant une reprise. Une première version de la plateforme, construite sur un générateur de données maison, a été adaptée à l'arrivée du pack (ADR 0004).
 
-**Non réalisé** : SCD de type 2 sur `dim_customer`, propagation des effacements RGPD, purge automatique selon les durées de conservation, scan de vulnérabilités des images (§ 12.2).
+**Non réalisé** : SCD de type 2 sur `dim_customer`, purge automatique selon les durées de conservation, scan de vulnérabilités des images (§ 12.2).
 
 Les retours personnels de chaque membre sont recueillis dans `docs/dossier/retours_personnels.md` ; `make dossier` les ajoute en annexe de ce document dès qu'ils sont remplis.
 

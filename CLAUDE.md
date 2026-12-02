@@ -142,6 +142,18 @@ Workflow : après chaque étape, `make lint` + `make test`, puis commit, push si
   OK du premier coup en 18 min 18 (rejeu 8 min 18, backfill 8 min 35, le reste < 1 min/étape ; images déjà construites),
   e2e-check OK, 0 doublon, MAPE 4,79 %. 15 services up + producer arrêté (normal après le rejeu).
 
+## Durcissement (2026-12-02, après les livrables)
+- Images MinIO/aws-cli épinglées par digest d'index multi-arch (`tests/test_compose.py` refuse tout `latest` sans digest).
+- Consumer crash-only : `MAX_WRITE_FAILURES=6` échecs d'écriture -> exit 1 sans commit -> relance Docker
+  (`restart: unless-stopped`). Un `stop` manuel n'est pas relancé : l'incident A marche toujours (testé).
+- RGPD art. 17 : `src/neoretail/rgpd.py` (tâche `rgpd_erasure` entre bronze et dbt_deps, `make rgpd-erase`, aussi après
+  `load-history`) : client supprimé de bronze.customers, U du CDC supprimés (D gardé sans attributs), transactions
+  anonymisées (hash NULL -> membre UNKNOWN), VACUUM si table modifiée (clickstream : rétention 1 h, consumer concurrent).
+  dbt : macro `forget_erased` (dbt/macros/rgpd.sql) à l'entrée de Silver ; NULL client = valide (plus de quarantaine
+  unknown_customer) ; test `assert_rgpd_erasure_applied` (117 tests dbt). Pack : 985 clients effacés.
+- Piège : `gen_data_dictionary.py` lit les types dans DUCKDB_PATH -> régénérer avec le warehouse de la CI
+  (sinon 150 lignes de diff de types).
+
 ## Étapes suivantes (demandées le 2026-12-02)
 - [x] **ML** (option « forecast omnicanal » choisie) : voir ADR 0006 et État actuel.
 - [x] **Observabilité** (ADR 0007) : Pushgateway (SLI batch/qualité/ML via `neoretail.metrics.push`, jamais bloquant),

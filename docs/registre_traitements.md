@@ -75,6 +75,7 @@ personnelle. Ce n'est pas un traitement de données personnelles.
 
 | Mesure | Mise en œuvre vérifiable |
 |---|---|
+| Effacement (art. 17) | `src/neoretail/rgpd.py` (tâche `rgpd_erasure`), macro `dbt/macros/rgpd.sql`, test dbt `assert_rgpd_erasure_applied`, `tests/test_rgpd.py` |
 | Pseudonymisation dès l'ingestion | `src/neoretail/pseudo.py`, appelé par `ingest.py` (batch) et `streaming/consumer.py` ; testé (`tests/test_pseudo.py`) |
 | Minimisation | Colonnes supprimées à l'ingestion (`drop_cols` dans `ingest.py`) |
 | Interdiction des PII en Gold | `forbidden_columns` des contrats (`quality/contracts/*.yml`) : la qualité échoue et la publication est bloquée |
@@ -90,12 +91,13 @@ personnelle. Ce n'est pas un traitement de données personnelles.
 | Information | Assurée par les systèmes sources (site, caisses), hors plateforme |
 | Accès, rectification | Sur le référentiel source ; la correction arrive par le CDC et le snapshot quotidien du référentiel |
 | Opposition au marketing | `consent_marketing` exposé dans `dim_customer`, pour exclure les clients qui ont refusé |
-| Effacement (art. 17) | Les suppressions arrivent par le CDC (986 `op = D` dans le pack) — **non encore propagées**, voir section 6 |
+| Effacement (art. 17) | Les suppressions arrivent par le CDC (986 `op = D` dans le pack, 985 clients). Elles sont appliquées à chaque run du DAG (tâche `rgpd_erasure`, `src/neoretail/rgpd.py`) : client retiré du référentiel, mises à jour CDC supprimées (trace `op = D` gardée sans attributs, comme liste d'opposition), transactions conservées mais anonymisées, anciennes versions des fichiers supprimées (`VACUUM`). Silver applique aussi l'effacement (macro dbt `forget_erased`) et le test dbt `assert_rgpd_erasure_applied` le vérifie. Effacement physique immédiat, sauf clickstream : sous 24 h (rétention d'une heure, écriture concurrente du consumer) |
 
 ## 6. Écarts identifiés et plan d'action
 
 | Écart | Risque | Action prévue |
 |---|---|---|
-| Les suppressions du CDC ne sont pas appliquées à Silver et Gold, ni purgées de Bronze | Non-conformité à l'article 17 | Job de purge : propagation des `op = D`, `DELETE` Delta en Bronze puis `VACUUM` (l'historique Delta conserve sinon les anciennes versions), reconstruction de Gold |
+| Le fichier source du pack (hors plateforme) contient toujours les clients effacés | Réintroduction à chaque ingestion | Déjà compensé : la purge passe après chaque ingestion ; en production, l'effacement doit aussi être fait dans le système source |
+| Le journal Delta (`_delta_log`) garde des statistiques min/max sur `customer_id_hash` des anciens fichiers jusqu'à son nettoyage (30 jours par défaut) | Trace résiduelle d'un identifiant pseudonymisé | Réduire `delta.logRetentionDuration` sur les tables concernées |
 | Les durées de conservation ne sont pas appliquées automatiquement | Conservation excessive | Tâche Airflow mensuelle de purge par partition (`_partition_date`), avec un rapport du nombre de lignes supprimées |
 | Rotation du sel HMAC non outillée | Ré-identification si le sel fuit | Procédure de rotation : recalcul des `customer_id_hash` sur toutes les couches, coffre de secrets en production |

@@ -60,7 +60,7 @@ Points à commenter :
 | 1. Incident | `make incident-batch` (options `DS=2026-08-31`, `RATIO=0.3`) | Partition Bronze du jour corrompue : 257 ventes sur 841. Ensuite `dbt_deps` OK, `dbt_build` OK, et **`quality_checks` KO** (état `up_for_retry`). `publish_gold_to_serving` n'est pas lancé. | ~30 s |
 | 2. Détection | *(attendre)* | Grafana **FIRING** : `CompletenessBelowTarget` (critical, SLO 3), `QualityBlockingRulesFailed` (critical, SLO 4), `AirflowTaskRetrying` (warning). | ~40 s après l'échec |
 | 3. Diagnostic | voir la liste sous le tableau | Rapport : `complétude pos_sales 69,40 % (min 99 %, 257 en quarantaine / 841 le 2026-08-31 ; historique 99,95 %)`. Quarantaine : `pos_sales unknown_store 257`. | — |
-| 4. Reprise | `make recover-batch` (option `DS=2026-08-31`) | Le DAG complet est rejoué pour le jour, 15/15 tâches. L'ingestion **réécrit uniquement la partition du jour** (replaceWhere) depuis la source saine. | ~1 min 15 |
+| 4. Reprise | `make recover-batch` (option `DS=2026-08-31`) | Le DAG complet est rejoué pour le jour, 16/16 tâches. L'ingestion **réécrit uniquement la partition du jour** (replaceWhere) depuis la source saine. | ~1 min 15 |
 | 5. Retour à la normale | *(attendre)* | `CompletenessBelowTarget` et `QualityBlockingRulesFailed` **RESOLVED**. | ~30 s |
 | 6. Vérification | `make e2e-check` | `pos_sales 500000 lignes (attendu 500000)` : aucun doublon après le rejeu. Quarantaine du jour vide (hors 5 retours connus). RÉSULTAT OK. | — |
 
@@ -83,6 +83,6 @@ Points à commenter :
 | Incident | Comment le provoquer | Alerte | Reprise |
 |---|---|---|---|
 | Données en retard (fraîcheur) | `docker compose exec airflow-scheduler bash -c "cd /opt/airflow/quality && python run_checks.py --ds 2026-09-05"` | `QualityBlockingRulesFailed` (FRAÎCHEUR KO, exit 1) | relancer la qualité sur le dernier jour livré (`make quality`) |
-| Stockage objet indisponible | `docker compose stop minio` pendant un `make backfill` | `AirflowTaskRetrying` puis `AirflowTaskFailed` ; `ClickstreamDeltaWriteErrors` | `docker compose start minio` : les retries Airflow (backoff exponentiel) et le consumer reprennent seuls |
+| Stockage objet indisponible | `docker compose stop minio` pendant un `make backfill` | `AirflowTaskRetrying` puis `AirflowTaskFailed` ; `ClickstreamDeltaWriteErrors` | `docker compose start minio` : les retries Airflow (backoff exponentiel) reprennent seuls ; le consumer s'arrête après 6 échecs d'écriture (~1 min) et Docker le relance jusqu'au retour de MinIO, puis il rattrape le backlog (testé le 2026-12-02) |
 | Modèle de forecast dégradé | entraînement sur des données bruitées | `ForecastModelNotPromoted` | le registry continue de servir la version précédente |
 | Gold non rafraîchi | aucun run batch pendant plus de 26 h | `GoldDataStale` (SLO 1) | `make backfill START=… END=…` |
