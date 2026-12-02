@@ -1,6 +1,7 @@
 # NeoRetail — contexte projet pour Claude Code
 
-Projet M2 Data Engineer 2025–2026, équipe de 4 (dépôt `github.com/SgLgE/neoretail`, privé).
+Projet M2 Data Engineer 2025–2026, équipe de 4 : Hadrien Lennon (A, archi/DevOps), Enzo Michon (B, ingestion),
+Benoit Rousseau (C, dbt/qualité), Ahmed Sfaxi (D, ML/BI) ; encadrant Foued Derraz (dépôt `github.com/SgLgE/neoretail`, privé).
 Sujet : **NeoRetail**, plateforme data omnicanale en **lakehouse Bronze/Silver/Gold**
 (1er sujet du PDF, versionné dans `docs/sujet/WireHousing_Data-4.pdf`, pages 1–4). Le 2e sujet du PDF
 (StarNova, Data Warehouse, pages 5–8) n'est PAS le nôtre.
@@ -170,7 +171,7 @@ Workflow : après chaque étape, `make lint` + `make test`, puis commit, push si
 6. Bonus : SCD2 `dim_customer` avec le CDC ; Gold en Delta + catalogue dédié si le prof l'exige
    (question posée : DuckDB + dbt docs suffisent-ils comme metastore/catalogue ?).
 7. ~~Livrables L1 + post-mortem~~ : faits (`make dossier`, 2026-12-02). **Reste à l'équipe** : compléter les TODO
-   surlignés (noms, encadrant, logo, rôles, rituels, retours personnels, durée de conservation RGPD, capture du dashboard
+   surlignés (logo, rituels, retours personnels, durée de conservation RGPD, capture du dashboard
    `img/dashboard.png`, intitulés RNCP), puis `make dossier`.
 8. **Prochaine étape** : répétition soutenance (`make demo`, puis incidents A et B du README).
 

@@ -43,19 +43,23 @@ L'architecture est **agnostique du cloud** : chaque brique a un équivalent mana
 
 ## 1.4 Équipe, organisation et usage de l'IA
 
-| Membre | Rôle principal | Contributions |
-|---|---|---|
-| [TODO : Prénom NOM]{.todo} | [TODO : ex. ingestion batch et streaming]{.todo} | [TODO]{.todo} |
-| [TODO : Prénom NOM]{.todo} | [TODO : ex. modélisation dbt et qualité]{.todo} | [TODO]{.todo} |
-| [TODO : Prénom NOM]{.todo} | [TODO : ex. ML et BI]{.todo} | [TODO]{.todo} |
-| [TODO : Prénom NOM]{.todo} | [TODO : ex. DevOps, observabilité, documentation]{.todo} | [TODO]{.todo} |
+| Membre | Rôle principal | Périmètre et contributions | Barème couvert |
+|---|---|---|---|
+| **Hadrien Lennon** | Architecte / DevOps | `infra/`, `docker-compose.yml`, CI GitHub Actions, ADR, sécurité et RGPD (secrets, rôles Postgres, pseudonymisation), observabilité (Prometheus, Grafana, SLO, alerting), `make demo`, dossier d'architecture | Architecture/sécurité/RGPD 15 + CI/CD-Docker-observabilité 10 |
+| **Enzo Michon** | Data engineer — ingestion | `dags/` (DAG batch, backfill, reprise), `src/neoretail/` (ingestion du pack, écriture Delta idempotente), `streaming/` (rejeu Kafka, consumer at-least-once, DLQ), incident A | Batch Airflow 12 + Streaming 12 |
+| **Benoit Rousseau** | Analytics engineer | `dbt/` (Silver `stg_`/`int_`, quarantaine, Gold en étoile, couche sémantique), `quality/` (data contracts, Great Expectations, complétude, data docs), dictionnaire de données, incident B | dbt Silver/Gold 14 + Qualité 10 |
+| **Ahmed Sfaxi** | Data scientist / MLOps et BI | `ml/` (features, forecast, gate, MLflow, inférence batch), `bi/` (publication `serving`, dashboard Metabase provisionné), échantillon de test du pack | ML 14 + BI 8 |
+
+Chacun est **propriétaire** de son périmètre : il le code, le documente et le présente. Chaque PR est relue par au moins un autre membre avant d'être fusionnée sur `main`. Le dossier, le post-mortem et la soutenance sont réalisés à quatre.
+
+**Soutenance** (démo de bout en bout, ~20 min) : Hadrien présente le contexte, l'architecture et la sécurité ; Enzo l'ingestion et l'incident A (panne du consumer) ; Benoit le modèle Gold, la qualité et l'incident B (livraison corrompue) ; Ahmed le forecast et le dashboard. Hadrien conclut avec les SLO et le post-mortem.
 
 **Méthode de travail.**
 
 - Dépôt Git unique avec CI GitHub Actions : lint ruff, 34 tests pytest, pipeline de bout en bout hors Docker, `dbt build`, qualité, construction des images.
 - Une décision d'architecture = un ADR court (8 ADR, résumés au § 11).
 - Commits en français.
-- [TODO : rituels de l'équipe — points hebdomadaires, revue de code, outil de suivi]{.todo}
+- Branches `feat/<périmètre>-<sujet>`, PR vers `main`, CI verte obligatoire. [TODO : rituels de l'équipe — fréquence des points, outil de suivi]{.todo}
 
 > **Assistance d'une IA.** La base de code (pipelines, modèles dbt, contrats, scripts d'exploitation, documentation) a été **développée avec l'assistance d'une IA, Claude (Anthropic)**, utilisée comme assistant de programmation. L'équipe a gardé la maîtrise du projet :
 >
@@ -470,10 +474,10 @@ Backtest de l'inférence du 25 au 31/08 : MAPE 4,6 %, couverture P10–P90 de 76
 
 **Retours personnels**
 
-- [TODO : Prénom NOM — apprentissages, difficultés, ce que je retiens]{.todo}
-- [TODO : Prénom NOM — …]{.todo}
-- [TODO : Prénom NOM — …]{.todo}
-- [TODO : Prénom NOM — …]{.todo}
+- **Hadrien Lennon** — [TODO : apprentissages, difficultés, ce que je retiens (3–4 lignes)]{.todo}
+- **Enzo Michon** — [TODO : idem]{.todo}
+- **Benoit Rousseau** — [TODO : idem]{.todo}
+- **Ahmed Sfaxi** — [TODO : idem]{.todo}
 
 **Correspondance avec les blocs de compétences RNCP**
 

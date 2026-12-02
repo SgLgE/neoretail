@@ -2,14 +2,16 @@
 
 La répartition est alignée sur le barème (100 pts). Chacun est **propriétaire** de son périmètre, c'est-à-dire qu'il code, documente et présente sa partie. Tout le monde relit les PR des autres, avec au moins 1 review avant de merger sur `main`.
 
-| | Rôle | Périmètre (dossiers) | Barème |
-|---|---|---|---|
-| **A** | Architecte / DevOps | `infra/`, `docker-compose.yml`, CI, dossier d'architecture (`docs/dossier/`), ADR, sécurité et RGPD, observabilité | 15 + 10 = 25 |
-| **B** | Ingestion | `dags/`, `src/neoretail/`, `streaming/` | 12 + 12 = 24 |
-| **C** | Analytics engineer | `dbt/`, `quality/`, `bi/` | 14 + 10 + 8 = 32 |
-| **D** | Data scientist / MLOps | `ml/`, `scripts/make_pack_sample.py`, appui BI (forecast vs réalisé) | 14 (+ appui) |
+| | Membre | Rôle | Périmètre (dossiers) | Barème |
+|---|---|---|---|---|
+| **A** | Hadrien Lennon | Architecte / DevOps | `infra/`, `docker-compose.yml`, CI, dossier d'architecture (`docs/dossier/`), ADR, sécurité et RGPD, observabilité | 15 + 10 = 25 |
+| **B** | Enzo Michon | Ingestion | `dags/`, `src/neoretail/`, `streaming/` | 12 + 12 = 24 |
+| **C** | Benoit Rousseau | Analytics engineer | `dbt/`, `quality/`, dictionnaire de données | 14 + 10 = 24 |
+| **D** | Ahmed Sfaxi | Data scientist / MLOps et BI | `ml/`, `bi/` (publication serving, dashboard Metabase), `scripts/make_pack_sample.py` | 14 + 8 = 22 |
 
-La soutenance (5 pts), le dossier PDF et le post-mortem se font à 4.
+Encadrant : **Foued Derraz**. La soutenance (5 pts), le dossier PDF et le post-mortem se font à 4.
+
+**Soutenance** : Hadrien (contexte, architecture, sécurité/RGPD, conclusion SLO + post-mortem) · Enzo (ingestion batch/streaming, incident A) · Benoit (Gold, qualité, incident B) · Ahmed (forecast MLflow, dashboard Metabase).
 
 ## Planning
 
@@ -26,12 +28,12 @@ La soutenance (5 pts), le dossier PDF et le post-mortem se font à 4.
 
 ## Points ouverts à traiter
 
-- [ ] **MAPE < 15 %** : la baseline HGB est à ~18 % (la naïve J-7 à ~21 %). Pistes : plus d'historique (180 jours), features promo et prix, agrégats par store × catégorie, tuning.
-- [ ] **SCD2** sur `dim_product` et `dim_customer` : utiliser les `snapshots/` dbt (strategy `check`). Le générateur doit alors produire des changements (prix, loyalty_tier).
-- [ ] **Incident simulé** pour la démo : par exemple couper MinIO pendant le streaming, montrer l'alerte Grafana puis la reprise sans perte (at-least-once + dédoublonnage Silver). Côté batch, faire arriver un fichier POS en retard (retries).
-- [ ] **Dashboards Metabase** : connecter Postgres `serving` avec l'utilisateur `bi_reader`.
-- [ ] **Dossier d'architecture PDF** (L1) et **post-mortem** d'une page (3 risques + mitigations).
-- [ ] Choisir le nom du dépôt Git et y inviter l'enseignant.
+- [x] **MAPE < 15 %** : 4,79 % sur le pack (naïf J-7 : 6,89 %), ADR 0006.
+- [ ] **SCD2** sur `dim_customer` à partir du CDC (bonus ; CDC ingéré mais horodatage unique dans le pack).
+- [x] **Incidents simulés** A (consumer) et B (livraison corrompue) : `docs/incident_runbook.md`.
+- [x] **Dashboard Metabase** sur `serving` avec `bi_reader` : `make bi-setup`.
+- [x] **Dossier d'architecture PDF** (L1) et **post-mortem** : `make dossier` ; reste les TODO surlignés.
+- [ ] Inviter l'enseignant (Foued Derraz) sur le dépôt `github.com/SgLgE/neoretail`.
 
 ## Conventions
 

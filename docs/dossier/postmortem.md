@@ -1,6 +1,6 @@
 # NeoRetail — Post-mortem du projet
 
-**Équipe** : [TODO : 4 noms]{.todo} · **Date** : décembre 2026 · **Format** : *blameless*. On analyse les causes, pas les personnes.
+**Équipe** : Enzo Michon, Hadrien Lennon, Benoit Rousseau, Ahmed Sfaxi · **Encadrant** : Foued Derraz · **Date** : décembre 2026 · **Format** : *blameless*. On analyse les causes, pas les personnes.
 
 **Résumé.** La plateforme est livrée et validée de bout en bout sur le pack complet : `make clean && make demo` passe en 18 min 18, avec 0 perte, 0 doublon et 12/12 contrats verts.
 
