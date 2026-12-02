@@ -147,6 +147,7 @@ consommé). Pour une machine propre : `make clean && make demo`.
 | `make bi-setup` | (re)provisionner le dashboard Metabase (idempotent) |
 | `make slo WINDOW=1h` | mesurer les SLO depuis Prometheus |
 | `make e2e-check` | vérification de bout en bout |
+| `make dossier` | PDF du dossier d'architecture (L1) et du post-mortem → `docs/dossier/` (Docker seul requis) |
 | `make lint`, `make test` | ruff, pytest (env Python avec `requirements-dev.txt`) |
 
 ## Organisation du dépôt
@@ -161,7 +162,7 @@ consommé). Pour une machine propre : `make clean && make demo`.
 | `quality/` | Data contracts YAML → suites Great Expectations (bloquantes / warn), complétude, fraîcheur | L4 |
 | `ml/` | Forecast omnicanal : features, entraînement (MLflow, gate), inférence batch | L5 |
 | `bi/` | Publication Gold → Postgres `serving`, provisioning du dashboard Metabase | L6 |
-| `docs/` | Sujet, ADR 0001–0008, SLO, runbook d'incident, dictionnaire de données (généré) | L1, L8 |
+| `docs/` | Sujet, **dossier d'architecture + post-mortem** (`docs/dossier/`, sources Markdown et Mermaid, PDF via `make dossier`), ADR 0001–0008, SLO, runbook d'incident, dictionnaire de données (généré) | L1, L8 |
 | `scripts/` | `demo.sh`, e2e-check, incidents simulés, rapport SLO, dictionnaire, échantillon du pack | — |
 | `tests/` | Tests unitaires (ingestion, pseudonymisation, streaming, qualité, ML, métriques) | — |
 

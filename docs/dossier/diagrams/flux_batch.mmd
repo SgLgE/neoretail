@@ -1,0 +1,19 @@
+flowchart TB
+  subgraph DAG["DAG batch quotidien (02:00)"]
+    direction TB
+    subgraph B["Bronze : 9 ingestions en parallèle"]
+      direction LR
+      I1["pos_sales"] ~~~ I2["orders<br/>order_items"] ~~~ I3["returns<br/>gl_entries"] ~~~ I4["customer_updates"] ~~~ I5["customers · products · stores<br/>(snapshot)"]
+    end
+    D0["dbt_deps"] --> D1["dbt_build : run + 116 tests"]
+    D1 --> Q["quality_checks : contrats GE, fraîcheur, complétude du jour · SLA 06:00"]
+    Q -- "succès uniquement" --> P["publish_gold_to_serving → Postgres serving"]
+    P --> DOCS["publish_docs (dbt docs)"]
+    P --> M["record_slo_metrics → Pushgateway"]
+    B --> D0
+  end
+  subgraph MLD["DAG ML (03:00)"]
+    direction LR
+    W["wait_for_gold"] --> T["train_if_monday<br/>MLflow + gate"] --> PR["predict_batch<br/>J+1..J+7"] --> PF["publish_forecast"]
+  end
+  DOCS -.-> W

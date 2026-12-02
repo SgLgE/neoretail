@@ -1,0 +1,8 @@
+flowchart LR
+  CONS["consumer :8000<br/>débit, DLQ, latence, lag"] --> PRO
+  AF["Airflow"] -- "StatsD" --> SDE["statsd-exporter<br/>airflow_ti_finish{state}"] --> PRO
+  JOBS["quality_checks · record_slo_metrics · train"] -- "push (urllib)" --> PGW["Pushgateway<br/>neoretail_quality_*<br/>neoretail_batch_*<br/>neoretail_forecast_*"] --> PRO
+  RP["Redpanda<br/>offsets des topics"] --> PRO
+  PRO[("Prometheus<br/>recording rules slo:*")] --> GRA["Grafana<br/>dashboard SLO<br/>11 règles d'alerte"]
+  GRA -- "webhook" --> SINK["alert-sink :8099<br/>(astreinte simulée)"]
+  PRO --> REP["make slo<br/>rapport reports/slo_date.md"]

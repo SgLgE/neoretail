@@ -1,0 +1,21 @@
+sequenceDiagram
+  autonumber
+  participant R as Producer (rejeu du pack)
+  participant K as Redpanda<br/>clickstream.events.v1 (3 partitions)
+  participant C as Consumer Python
+  participant D as Bronze clickstream<br/>(Delta / MinIO)
+  participant Q as DLQ<br/>clickstream.events.dlq
+  participant P as Prometheus
+  R->>K: événements triés par event_ts, clé = session_id, 2 000 évts/s
+  loop micro-batch (5 000 messages ou 10 s)
+    C->>K: poll()
+    alt message invalide (JSON, champ manquant, event_ts, type)
+      C->>Q: produce(message + motif)
+    else message valide
+      C->>C: pseudonymisation customer_id (HMAC), lineage _kafka_partition/offset/ts
+    end
+    C->>D: append Delta (partition event_date)
+    C->>K: commit des offsets APRÈS l'écriture (at-least-once)
+    C->>P: débit, DLQ, latence Kafka → Bronze, lag
+  end
+  Note over K,P: Crash entre l'écriture et le commit = micro-batch rejoué → doublons absorbés en Silver (stg_clickstream : 1 ligne par event_id)

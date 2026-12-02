@@ -12,10 +12,13 @@ DS ?= $(END)
 END ?= 2026-08-31
 
 .DEFAULT_GOAL := help
-.PHONY: demo bi-setup slo incident-stream recover-stream incident-batch recover-batch help env pack pack-sample load-history e2e-check docs dictionary up down restart ps logs clean backfill quality train predict test lint
+.PHONY: demo dossier bi-setup slo incident-stream recover-stream incident-batch recover-batch help env pack pack-sample load-history e2e-check docs dictionary up down restart ps logs clean backfill quality train predict test lint
 
 demo: ## TOUT en une commande (18 min mesurées, ~30 min au 1er lancement) : up, load-history, rejeu, backfill, train, predict, bi-setup, e2e-check
 	./scripts/demo.sh
+
+dossier: ## PDF du dossier d'architecture (L1) + post-mortem -> docs/dossier/*.pdf (Docker seul requis)
+	./scripts/build_dossier.sh
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n",$$1,$$2}'

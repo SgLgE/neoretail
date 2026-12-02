@@ -1,0 +1,44 @@
+flowchart LR
+  subgraph SRC["Sources (pack du prof)"]
+    direction TB
+    POS["Ventes POS<br/>500 k"]
+    ORD["Commandes + lignes<br/>500 k / 1 M"]
+    RET["Retours 100 k"]
+    ERP["ERP gl_entries 100 k"]
+    REF["Référentiels<br/>clients, produits, magasins"]
+    CDC["CDC clients 50 k"]
+    CLK["Clickstream 1 M<br/>JSON lignes"]
+  end
+  subgraph ING["Ingestion"]
+    direction TB
+    AF["Airflow<br/>DAG batch quotidien"]
+    RP["Rejeu → Kafka<br/>(Redpanda)"]
+    CO["Consumer Python<br/>micro-batchs, DLQ"]
+  end
+  subgraph LH["Lakehouse"]
+    direction TB
+    BR[("BRONZE<br/>Delta Lake / MinIO<br/>brut, partitionné par jour<br/>PII pseudonymisées")]
+    SI[("SILVER<br/>dbt stg_ / int_<br/>typé, dédoublonné<br/>règles qualité, quarantaine")]
+    GO[("GOLD<br/>dbt dim_ / fct_ / kpi_<br/>schéma en étoile<br/>+ forecast_demand")]
+  end
+  subgraph USE["Usages"]
+    direction TB
+    SRV[("Postgres serving<br/>rôle bi_reader")]
+    MB["Metabase<br/>dashboard 5 KPI"]
+    ML["Forecast ML<br/>MLflow"]
+  end
+  subgraph GOV["Gouvernance (transverse)"]
+    direction TB
+    GE["Data contracts YAML<br/>Great Expectations"]
+    DOC["dbt docs (catalogue, lineage)<br/>data docs, dictionnaire"]
+    OBS["Prometheus / Grafana<br/>SLO, alertes"]
+  end
+  POS & ORD & RET & ERP & REF & CDC --> AF --> BR
+  CLK --> RP --> CO --> BR
+  BR --> SI --> GO
+  GO -- "après validation" --> SRV --> MB
+  GO --> ML -- "prévisions" --> GO
+  GE -. "contrôle" .-> GO
+  DOC -. "documente" .-> LH
+  OBS -. "mesure" .-> ING
+  OBS -. "mesure" .-> GE

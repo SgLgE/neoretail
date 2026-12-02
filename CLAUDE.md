@@ -48,7 +48,11 @@ incident simulé + reprise) · post-mortem 1 page (3 risques + mitigations).
   `runs:/<run>/model` n'existe plus et BLOQUE). `airflow dags test neoretail_ml_daily 2026-08-31T03:00:00+00:00`
   (pas minuit, sinon le sensor attend un run batch inexistant).
 - `bi/publish_gold.py` : copie Gold DuckDB → Postgres `serving` (rôle lecture seule `bi_reader`) pour Metabase.
-- `docs/` : ADR 0001–0003, `slo.md`, `data_dictionary.md`, `architecture.md` (brouillon), `team_plan.md`.
+- `docs/` : ADR 0001–0008, `slo.md`, `incident_runbook.md`, `data_dictionary.md` (généré), `team_plan.md`,
+  **`dossier/`** (L1 + post-mortem : `dossier_architecture.md`, `postmortem.md`, `diagrams/*.mmd` → `img/*.png`,
+  `style.css`, `cover.html`, `print.js` ; `make dossier` = scripts/build_dossier.sh, Docker seul : mermaid-cli + pandoc +
+  Chromium de l'image mermaid-cli). PDF commités (17 p. dont garde + sommaire ; post-mortem 1 p.). `architecture.md` = renvoi.
+  Toute modif de chiffre/archi → mettre à jour le dossier puis `make dossier`. Compter les pages avec `pdfinfo` (mdls = cache).
 - CI GitHub Actions : ruff (règles explicites, version épinglée), pytest, pipeline e2e hors Docker, dbt build,
   quality, build des images. CI verte.
 
@@ -165,8 +169,10 @@ Workflow : après chaque étape, `make lint` + `make test`, puis commit, push si
 5. Observabilité : alertes Grafana, mesure des SLO ; incident simulé + reprise pour la démo.
 6. Bonus : SCD2 `dim_customer` avec le CDC ; Gold en Delta + catalogue dédié si le prof l'exige
    (question posée : DuckDB + dbt docs suffisent-ils comme metastore/catalogue ?).
-7. **Prochaine étape** — livrables : dossier d'architecture PDF (L1), post-mortem 1 page (3 risques + mitigations),
-   répétition soutenance (`make demo`, puis incidents A et B du README).
+7. ~~Livrables L1 + post-mortem~~ : faits (`make dossier`, 2026-12-02). **Reste à l'équipe** : compléter les TODO
+   surlignés (noms, encadrant, logo, rôles, rituels, retours personnels, durée de conservation RGPD, capture du dashboard
+   `img/dashboard.png`, intitulés RNCP), puis `make dossier`.
+8. **Prochaine étape** : répétition soutenance (`make demo`, puis incidents A et B du README).
 
 ## Règles de travail
 - Ne jamais committer `.env`, `data/`, `*.duckdb`. Garder la CI verte (`make lint`, `make test`).

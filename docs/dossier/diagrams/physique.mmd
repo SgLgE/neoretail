@@ -1,0 +1,37 @@
+flowchart LR
+  subgraph STR["Profil streaming"]
+    direction TB
+    PROD["producer<br/>replay_pack.py"]
+    RP[("redpanda<br/>:9092 Kafka<br/>vol. redpanda-data")]
+    CONS["consumer<br/>:8000 /metrics"]
+    RPC["redpanda-console :8088"]
+    PROD --> RP --> CONS
+  end
+  subgraph CORE["Socle (toujours démarré)"]
+    direction TB
+    AFW["airflow-webserver :8080"]
+    AFS["airflow-scheduler (LocalExecutor)<br/>ingestion · dbt-duckdb · GE · ML<br/>warehouse DuckDB (vol. lake)"]
+    MI[("minio :9000 / :9001<br/>bucket lakehouse<br/>vol. minio-data")]
+    PG[("postgres:16 :5432<br/>airflow · serving<br/>vol. pg-data")]
+    MLF["mlflow 3.1 :5050<br/>vol. mlflow-data"]
+    DOCS["docs (nginx) :8082"]
+  end
+  subgraph BI["Profil bi"]
+    MB["metabase :3000<br/>vol. metabase-data"]
+  end
+  subgraph OBS["Profil obs"]
+    direction TB
+    PRO["prometheus :9090"]
+    PGW["pushgateway :9091"]
+    SDE["statsd-exporter :9102"]
+    GRA["grafana :3001"]
+    SINK["alert-sink :8099"]
+  end
+  CONS -- "Delta (S3)" --> MI
+  AFS -- "Delta (S3)" --> MI
+  AFS -- "métadonnées + publication Gold" --> PG
+  AFW --> PG
+  AFS -- "tracking" --> MLF
+  MB -- "bi_reader" --> PG
+  AFS -. "métriques" .-> OBS
+  CONS -. "métriques" .-> OBS

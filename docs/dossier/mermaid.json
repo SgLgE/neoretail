@@ -1,0 +1,3 @@
+{"theme": "neutral", "themeVariables": {"fontFamily": "Helvetica, Arial, sans-serif", "fontSize": "15px"},
+ "flowchart": {"htmlLabels": true, "curve": "basis", "padding": 12}, "er": {"layoutDirection": "TB"},
+ "sequence": {"mirrorActors": false}}

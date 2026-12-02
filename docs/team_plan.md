@@ -4,7 +4,7 @@ La répartition est alignée sur le barème (100 pts). Chacun est **propriétair
 
 | | Rôle | Périmètre (dossiers) | Barème |
 |---|---|---|---|
-| **A** | Architecte / DevOps | `infra/`, `docker-compose.yml`, CI, `docs/architecture.md`, ADR, sécurité et RGPD, observabilité | 15 + 10 = 25 |
+| **A** | Architecte / DevOps | `infra/`, `docker-compose.yml`, CI, dossier d'architecture (`docs/dossier/`), ADR, sécurité et RGPD, observabilité | 15 + 10 = 25 |
 | **B** | Ingestion | `dags/`, `src/neoretail/`, `streaming/` | 12 + 12 = 24 |
 | **C** | Analytics engineer | `dbt/`, `quality/`, `bi/` | 14 + 10 + 8 = 32 |
 | **D** | Data scientist / MLOps | `ml/`, `scripts/make_pack_sample.py`, appui BI (forecast vs réalisé) | 14 (+ appui) |
