@@ -22,7 +22,7 @@ select
     case
         when o.order_id is null                               then 'unknown_order'
         when p.product_id is null                             then 'unknown_product'
-        when c.customer_id_hash is null                       then 'unknown_customer'
+        when o.customer_id_hash is not null and c.customer_id_hash is null then 'unknown_customer'  -- NULL = effacé
         when i.quantity is null or i.quantity <= 0            then 'invalid_quantity'
         when i.unit_price is null or i.net_amount is null     then 'missing_amount'
     end                                                       as dq_issue

@@ -53,7 +53,7 @@ pseudonymisation **dès l'ingestion** (HMAC-SHA256 salé, même fonction en batc
 | Table | Grain / description | Propriétaire | Consommateurs | PII |
 |---|---|---|---|---|
 | [`dim_channel`](#dim_channel) | Canal de vente (Type 0, statique). Grain : 1 canal. | equipe-data@neoretail.local | bi.dashboard_ventes | False |
-| [`dim_customer`](#dim_customer) | Client pseudonymisé (SCD1, dernier snapshot). Grain : 1 client + membre UNKNOWN pour les ventes magasin anonymes. Aucune donnée directement identifiante. | equipe-data@neoretail.local | bi.dashboard_ventes | pseudonymized |
+| [`dim_customer`](#dim_customer) | Client pseudonymisé (SCD1, dernier snapshot). Grain : 1 client + membre UNKNOWN pour les ventes magasin anonymes et les transactions des clients effacés (RGPD, CDC op = D). Clients effacés exclus. Aucune donnée directement identifiante. | equipe-data@neoretail.local | bi.dashboard_ventes | pseudonymized |
 | [`dim_date`](#dim_date) | Calendrier (Type 0). Grain : 1 jour, 2025-01-01 → 2027-12-31. Hiérarchie jour → semaine → mois → trimestre → année. | equipe-data@neoretail.local | bi, ml.demand_forecast | False |
 | [`dim_product`](#dim_product) | Produit (SCD1, version courante). Grain : 1 produit. Hiérarchie produit → sous-catégorie → catégorie. | equipe-data@neoretail.local | bi.dashboard_ventes, ml.demand_forecast | False |
 | [`dim_store`](#dim_store) | Magasin (SCD1). Grain : 1 magasin. | equipe-data@neoretail.local | bi.dashboard_ventes | False |
@@ -81,7 +81,7 @@ Contrat `quality/contracts/dim_channel.yml` v1.0.0.
 
 ### dim_customer
 
-Client pseudonymisé (SCD1, dernier snapshot). Grain : 1 client + membre UNKNOWN pour les ventes magasin anonymes. Aucune donnée directement identifiante.
+Client pseudonymisé (SCD1, dernier snapshot). Grain : 1 client + membre UNKNOWN pour les ventes magasin anonymes et les transactions des clients effacés (RGPD, CDC op = D). Clients effacés exclus. Aucune donnée directement identifiante.
 
 Contrat `quality/contracts/dim_customer.yml` v2.0.0.
 
@@ -161,7 +161,7 @@ Contrat `quality/contracts/fct_order_lines.yml` v1.0.0. Fraîcheur : `order_ts` 
 | `order_id` | VARCHAR | Commande → fct_orders. | FK | non nul |
 | `date_key` | INTEGER | Jour de la commande → dim_date. | FK, not_null | non nul |
 | `product_key` | VARCHAR | Produit → dim_product. | FK | non nul |
-| `customer_key` | VARCHAR | Client → dim_customer. | FK | non nul |
+| `customer_key` | VARCHAR | Client → dim_customer (membre UNKNOWN si client effacé, RGPD). | FK | non nul |
 | `channel_key` | VARCHAR | Canal → dim_channel. | FK |  |
 | `channel` | VARCHAR | Canal de la commande (web, mobile, marketplace), dénormalisé. |  | non nul, ∈ {web, mobile, marketplace} |
 | `status` | VARCHAR | Statut de la commande : paid, shipped, delivered, cancelled. |  | non nul, ∈ {paid, shipped, delivered, cancelled} |
@@ -188,7 +188,7 @@ Contrat `quality/contracts/fct_orders.yml` v1.0.0. Fraîcheur : `order_ts` ≥ j
 |---|---|---|---|---|
 | `order_id` | VARCHAR | Identifiant de commande (O + 10 chiffres). | not_null, unique | non nul, unique, regex `^O[0-9]{10}$` |
 | `date_key` | INTEGER | Jour de la commande → dim_date. | FK, not_null | non nul |
-| `customer_key` | VARCHAR | Client → dim_customer. | FK | non nul |
+| `customer_key` | VARCHAR | Client → dim_customer (membre UNKNOWN si client effacé, RGPD). | FK | non nul |
 | `channel_key` | VARCHAR | Canal → dim_channel. | FK |  |
 | `channel` | VARCHAR | Canal (web, mobile, marketplace). |  | non nul, ∈ {web, mobile, marketplace} |
 | `status` | VARCHAR | Statut : paid, shipped, delivered, cancelled. |  | non nul, ∈ {paid, shipped, delivered, cancelled} |
@@ -217,7 +217,7 @@ Contrat `quality/contracts/fct_returns.yml` v2.0.0. Fraîcheur : `return_ts` ≥
 | `date_key` | INTEGER | Jour du retour → dim_date. | FK, not_null | non nul |
 | `order_date_key` | INTEGER | Jour de la commande d'origine (AAAAMMJJ). |  |  |
 | `product_key` | VARCHAR | Produit retourné → dim_product. | FK | non nul |
-| `customer_key` | VARCHAR | Client de la commande → dim_customer. | FK |  |
+| `customer_key` | VARCHAR | Client de la commande → dim_customer (membre UNKNOWN si client effacé, RGPD). | FK |  |
 | `channel_key` | VARCHAR | Canal de la commande → dim_channel. | FK |  |
 | `channel` | VARCHAR | Canal de la commande. |  |  |
 | `reason` | VARCHAR | Motif : damaged, late, not_as_expected, other, size_issue, wrong_item. |  | non nul, ∈ {damaged, late, not_as_expected, other, size_issue, wrong_item} |
@@ -239,7 +239,7 @@ Contrat `quality/contracts/fct_sales.yml` v2.0.0. Fraîcheur : `sold_at` ≥ jou
 | `date_key` | INTEGER | Jour de la vente → dim_date. | FK, not_null | non nul |
 | `product_key` | VARCHAR | Produit vendu → dim_product. | FK | non nul |
 | `store_key` | VARCHAR | Magasin → dim_store. | FK | non nul |
-| `customer_key` | VARCHAR | Client → dim_customer (membre UNKNOWN si vente anonyme, ~28 %). | FK | non nul |
+| `customer_key` | VARCHAR | Client → dim_customer (membre UNKNOWN si vente anonyme, ~28 %, ou client effacé). | FK | non nul |
 | `channel_key` | VARCHAR | Canal (toujours 'store') → dim_channel. | FK | non nul |
 | `sold_at` | TIMESTAMP | Horodatage de la vente. |  |  |
 | `quantity` | INTEGER | Quantité vendue. | not_null | non nul, [1 ; 100] |

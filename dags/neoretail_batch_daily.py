@@ -1,4 +1,4 @@
-"""DAG quotidien NeoRetail : ingestion batch -> Bronze -> dbt (Silver/Gold) -> qualité GE -> publication BI.
+"""DAG quotidien NeoRetail : ingestion -> Bronze -> purge RGPD -> dbt (Silver/Gold) -> qualité GE -> publication BI.
 
 Source : pack de données fourni (PACK_DIR). L'historique est chargé une fois par `make load-history` ;
 ce DAG charge ensuite jour par jour (démo de l'incrémental et de la reprise : `make backfill`).
@@ -63,6 +63,15 @@ def neoretail_batch_daily():
         for src in DAILY_SOURCES + REFERENTIALS:
             ingest_source.override(task_id=f"ingest_{src}")(src)
 
+    # RGPD (art. 17) : clients effacés dans le CDC -> purge de Bronze APRÈS l'ingestion (le snapshot quotidien du
+    # référentiel les réintroduit) et AVANT dbt. Idempotente ; VACUUM = suppression physique des anciennes versions.
+    @task(task_id="rgpd_erasure")
+    def rgpd_erasure() -> dict:
+        from neoretail.rgpd import purge_bronze, push_metrics
+        report = purge_bronze(vacuum=True)
+        push_metrics(report)
+        return report
+
     dbt_deps = BashOperator(task_id="dbt_deps", bash_command=f"{DBT} deps")
 
     # build = run + test : un test dbt en échec bloque la publication Gold
@@ -110,7 +119,7 @@ def neoretail_batch_daily():
         }, help_text={"neoretail_batch_last_success_timestamp": "fin du dernier run batch réussi (SLO 1)"})
 
     # SLI publiés seulement si Gold est validé ET publié (sinon l'alerte de fraîcheur finit par se déclencher)
-    bronze >> dbt_deps >> dbt_build >> quality >> publish >> [publish_docs, record_slo_metrics()]
+    bronze >> rgpd_erasure() >> dbt_deps >> dbt_build >> quality >> publish >> [publish_docs, record_slo_metrics()]
 
 
 neoretail_batch_daily()

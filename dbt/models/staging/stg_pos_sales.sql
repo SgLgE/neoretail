@@ -4,7 +4,7 @@ select
     cast(sale_ts as timestamp)                     as sold_at,
     cast(cast(sale_ts as timestamp) as date)       as sale_date,
     store_id,
-    customer_id_hash,
+    {{ forget_erased() }}                          as customer_id_hash,   -- RGPD : NULL si client effacé
     product_id,
     try_cast(qty as integer)                       as quantity,
     try_cast(unit_price as decimal(12, 2))         as unit_price,

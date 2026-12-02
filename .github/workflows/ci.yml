@@ -32,6 +32,8 @@ jobs:
           PYTHONPATH=src python -m neoretail.ingest all 2026-08-31
           # clickstream : événements de l'échantillon passés par le code du consumer (pas de Kafka en CI)
           PYTHONPATH=src:streaming python -c "import gzip,json,consumer;from neoretail.lake import append;ev=[json.loads(l) for l in gzip.open('tests/fixtures/pack_sample/stream/clickstream.jsonl.gz','rt')];append(consumer.to_bronze_df(ev),'bronze','clickstream',['event_date'])"
+          # RGPD : suppressions du CDC appliquées à Bronze (comme la tâche rgpd_erasure du DAG)
+          PYTHONPATH=src python -m neoretail.rgpd
 
       - name: dbt build (Silver/Gold + tests)
         working-directory: dbt

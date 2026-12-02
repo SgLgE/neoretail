@@ -22,7 +22,7 @@ models:
       - {name: year, description: Année.}
 
   - name: dim_customer
-    description: "Client pseudonymisé (SCD1, dernier snapshot). Grain : 1 client + membre UNKNOWN pour les ventes magasin anonymes. Aucune donnée directement identifiante."
+    description: "Client pseudonymisé (SCD1, dernier snapshot). Grain : 1 client + membre UNKNOWN pour les ventes magasin anonymes et les transactions des clients effacés (RGPD, CDC op = D). Clients effacés exclus. Aucune donnée directement identifiante."
     columns:
       - name: customer_key
         description: Clé de substitution = md5(customer_id_hash).
@@ -96,7 +96,7 @@ models:
           - relationships:
               arguments: {to: ref('dim_store'), field: store_key}
       - name: customer_key
-        description: Client → dim_customer (membre UNKNOWN si vente anonyme, ~28 %).
+        description: Client → dim_customer (membre UNKNOWN si vente anonyme, ~28 %, ou client effacé).
         data_tests: &fk_customer
           - relationships:
               arguments: {to: ref('dim_customer'), field: customer_key}
@@ -135,7 +135,7 @@ models:
         description: Produit → dim_product.
         data_tests: *fk_product
       - name: customer_key
-        description: Client → dim_customer.
+        description: Client → dim_customer (membre UNKNOWN si client effacé, RGPD).
         data_tests: *fk_customer
       - name: channel_key
         description: Canal → dim_channel.
@@ -165,7 +165,7 @@ models:
         description: Jour de la commande → dim_date.
         data_tests: *fk_date
       - name: customer_key
-        description: Client → dim_customer.
+        description: Client → dim_customer (membre UNKNOWN si client effacé, RGPD).
         data_tests: *fk_customer
       - name: channel_key
         description: Canal → dim_channel.
@@ -203,7 +203,7 @@ models:
         description: Produit retourné → dim_product.
         data_tests: *fk_product
       - name: customer_key
-        description: Client de la commande → dim_customer.
+        description: Client de la commande → dim_customer (membre UNKNOWN si client effacé, RGPD).
         data_tests: *fk_customer
       - name: channel_key
         description: Canal de la commande → dim_channel.

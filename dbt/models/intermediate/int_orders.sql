@@ -30,7 +30,8 @@ select
     coalesce(l.cost_amount, 0)                as cost_amount,
     case
         when o.order_ts is null               then 'invalid_date'
-        when c.customer_id_hash is null       then 'unknown_customer'
+        -- client NULL = client effacé (RGPD) : commande valide, rattachée au membre UNKNOWN en Gold
+        when o.customer_id_hash is not null and c.customer_id_hash is null then 'unknown_customer'
     end                                       as dq_issue
 from {{ ref('stg_orders') }} o
 left join lines l using (order_id)

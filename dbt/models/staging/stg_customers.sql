@@ -12,4 +12,5 @@ select
     try_cast(is_active as boolean)           as is_active,
     _partition_date                          as _snapshot_date
 from src
+where customer_id_hash not in {{ erased_customers() }}   -- RGPD : clients effacés (macro rgpd.sql)
 qualify row_number() over (partition by customer_id_hash order by _ingested_at desc) = 1

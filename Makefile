@@ -12,7 +12,7 @@ DS ?= $(END)
 END ?= 2026-08-31
 
 .DEFAULT_GOAL := help
-.PHONY: demo dossier bi-setup slo incident-stream recover-stream incident-batch recover-batch help env pack pack-sample load-history e2e-check docs dictionary up down restart ps logs clean backfill quality train predict test lint
+.PHONY: demo dossier rgpd-erase bi-setup slo incident-stream recover-stream incident-batch recover-batch help env pack pack-sample load-history e2e-check docs dictionary up down restart ps logs clean backfill quality train predict test lint
 
 demo: ## TOUT en une commande (18 min mesurées, ~30 min au 1er lancement) : up, load-history, rejeu, backfill, train, predict, bi-setup, e2e-check
 	./scripts/demo.sh
@@ -34,8 +34,12 @@ pack: ## Décompresse le pack du prof dans data/pack/ (PACK_ZIP="chemin/du/zip")
 pack-sample: ## Régénère l'échantillon de test tests/fixtures/pack_sample depuis le pack
 	$(PYTHON) scripts/make_pack_sample.py
 
-load-history: ## Chargement historique du pack -> Bronze (une fois ; idempotent, rejouable)
+load-history: ## Chargement historique du pack -> Bronze (une fois ; idempotent, rejouable), puis purge RGPD
 	$(AF) python -m neoretail.ingest all --history
+	$(AF) python -m neoretail.rgpd
+
+rgpd-erase: ## RGPD : applique les suppressions du CDC à Bronze (clients supprimés, transactions anonymisées, VACUUM)
+	$(AF) python -m neoretail.rgpd
 
 up: env ## Construit et démarre toute la plateforme
 	$(COMPOSE) up -d --build

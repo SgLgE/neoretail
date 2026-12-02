@@ -6,7 +6,7 @@ select
     {{ date_key('return_date') }}                   as date_key,
     {{ date_key('order_ts') }}                      as order_date_key,
     {{ surrogate_key('product_id') }}               as product_key,
-    {{ surrogate_key('customer_id_hash') }}         as customer_key,
+    {{ surrogate_key("coalesce(customer_id_hash, 'UNKNOWN')") }}         as customer_key,
     {{ surrogate_key('channel') }}                  as channel_key,
     channel,
     reason,

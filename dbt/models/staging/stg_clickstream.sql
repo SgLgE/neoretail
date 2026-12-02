@@ -6,7 +6,7 @@ select
     cast(event_ts as timestamp)                    as event_ts,
     cast(event_date as date)                       as event_date,
     session_id,
-    customer_id_hash,
+    {{ forget_erased() }}                          as customer_id_hash,   -- RGPD : NULL si client effacé
     product_id,
     device,
     source                                         as traffic_source,

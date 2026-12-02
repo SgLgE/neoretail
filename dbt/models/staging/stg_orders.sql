@@ -3,7 +3,7 @@ select
     order_id,
     cast(order_ts as timestamp)                    as order_ts,
     cast(cast(order_ts as timestamp) as date)      as order_date,
-    customer_id_hash,
+    {{ forget_erased() }}                          as customer_id_hash,   -- RGPD : NULL si client effacé
     channel,                                       -- web | mobile | marketplace
     payment_method,
     status,                                        -- paid | shipped | delivered | cancelled
