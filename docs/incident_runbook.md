@@ -33,7 +33,7 @@ Ouvrir les onglets suivants :
 | Étape | Commande | Ce qu'on montre | Mesuré |
 |---|---|---|---|
 | 1. Panne | `make incident-stream` (option `N=60000`) | Le consumer est arrêté, 60 000 messages sont envoyés en 30 s. | — |
-| 2. Détection | *(attendre)* | Grafana : `ClickstreamConsumerDown` **FIRING** (critical, SLO 5) dans alert-sink. Dashboard : la disponibilité chute et le budget d'erreur est consommé. | notification ~1 min 30 après l'arrêt |
+| 2. Détection | *(attendre)* | Grafana : `ClickstreamConsumerDown` **FIRING** (critical, SLO 5) dans alert-sink. Dashboard : la disponibilité chute et le budget d'erreur est consommé. | notification 1 min à 1 min 30 après l'arrêt (selon le cycle d'évaluation) |
 | 3. Diagnostic | `docker compose ps consumer` · Redpanda console :8088, groupe de consumers | Consumer arrêté. Lag du groupe = 60 000. | — |
 | 4. Reprise | `make recover-stream` | Le lag descend de 60 000 à 0 par micro-batchs de 5 000. | rattrapage en ~20 s |
 | 5. Retour à la normale | *(attendre)* | `ClickstreamConsumerDown` **RESOLVED**. | ~1 min après le redémarrage |

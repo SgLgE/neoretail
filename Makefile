@@ -107,7 +107,7 @@ BATCH_TASKS := ^(dbt_deps|dbt_build|quality_checks|publish_gold_to_serving|publi
 incident-stream: ## INCIDENT A : consumer en panne pendant un pic (N=60000 messages renvoyés par le producteur)
 	$(COMPOSE) stop consumer
 	$(COMPOSE) run --rm --no-deps producer python replay_pack.py --no-resume --limit $(or $(N),60000) --rate 2000 --corrupt-rate 0
-	@echo ">>> Consumer arrêté, messages en attente dans Kafka. Grafana : ClickstreamConsumerDown sous ~2 min."
+	@echo ">>> Consumer arrêté, messages en attente dans Kafka. Grafana : ClickstreamConsumerDown en 1 min à 1 min 30."
 
 recover-stream: ## REPRISE A : redémarre le consumer (reprise au dernier offset commité) et attend lag = 0
 	$(COMPOSE) start consumer

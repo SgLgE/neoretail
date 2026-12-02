@@ -130,7 +130,7 @@ c'est normal) et `make e2e-check` doit afficher `RÉSULTAT : OK`. Ouvrir Grafana
 
 ```bash
 make incident-stream      # consumer arrêté + rafale de 60 000 messages renvoyés par le producteur
-# ~1 min 30 : Grafana notifie ClickstreamConsumerDown (critical) -> visible dans alert-sink / :8099
+# 1 min à 1 min 30 : Grafana notifie ClickstreamConsumerDown (critical) -> visible dans alert-sink / :8099
 make recover-stream       # redémarrage : reprise au dernier offset commité, lag 60 000 -> 0 en ~20 s
 make e2e-check            # aucune perte (Bronze + DLQ >= 1 000 000), doublons at-least-once absorbés en Silver
 ```

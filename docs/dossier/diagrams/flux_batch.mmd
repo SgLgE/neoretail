@@ -1,5 +1,5 @@
 flowchart LR
-  subgraph DAG["DAG batch (02:00)"]
+  subgraph DAG["DAG#160;batch#160;(02:00)"]
     direction TB
     B["<b>Bronze</b> : 9 ingestions en parallèle<br/>pos_sales · orders · order_items<br/>returns · gl_entries · customer_updates<br/>customers · products · stores (snapshot)"]
     B --> RG["<b>rgpd_erasure</b><br/>effacements du CDC"]
@@ -9,7 +9,7 @@ flowchart LR
     P --> DOCS["publish_docs<br/>(dbt docs)"]
     P --> M["record_slo_metrics<br/>→ Pushgateway"]
   end
-  subgraph MLD["DAG ML (03:00)"]
+  subgraph MLD["DAG#160;ML#160;(03:00)"]
     direction TB
     W["<b>wait_for_gold</b><br/>attend la fin du DAG batch du jour"] --> T["<b>train_if_monday</b><br/>MLflow + gate"] --> PR["<b>predict_batch</b><br/>J+1..J+7"] --> PF["publish_forecast"]
   end

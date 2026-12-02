@@ -54,7 +54,7 @@ Répartition validée par l'équipe : chacun est **propriétaire** de son périm
 
 **Méthode de travail.**
 
-- Dépôt Git unique avec CI GitHub Actions : lint ruff, 34 tests pytest, pipeline de bout en bout hors Docker, `dbt build`, qualité, construction des images.
+- Dépôt Git unique avec CI GitHub Actions : lint ruff, 39 tests pytest, pipeline de bout en bout hors Docker, `dbt build`, qualité, construction des images.
 - Une décision d'architecture = un ADR court (8 ADR, résumés au § 11).
 - Commits en français.
 
@@ -348,7 +348,7 @@ Des *recording rules* `slo:*` calculent les SLI. Grafana affiche le dashboard «
 **Scénario.**
 
 - `make incident-stream` arrête le consumer et renvoie 60 000 événements en 30 s.
-- **Détection** : `ClickstreamConsumerDown` FIRING en ~1 min 30.
+- **Détection** : `ClickstreamConsumerDown` FIRING en 1 min à 1 min 30 selon le cycle d'évaluation (mesuré : 1 min 05 lors des captures de l'annexe A, 1 min 24 lors d'un essai précédent).
 - **Reprise** : `make recover-stream`. Le lag passe de 60 000 à 0 en ~20 s ; l'alerte est RESOLVED en moins d'une minute.
 
 **Ce que la démo prouve.**
@@ -481,7 +481,7 @@ Backtest de l'inférence du 25 au 31/08 : MAPE 4,6 %, couverture P10–P90 de 76
 | Livrable | État | Où |
 |---|---|---|
 | L1 Dossier d'architecture | Ce document | `make dossier` |
-| L2 Dépôt Git | CI GitHub Actions verte (lint, 39 tests, pipeline de bout en bout, dbt, qualité, images) | `github.com/SgLgE/neoretail` |
+| L2 Dépôt Git | CI GitHub Actions verte (lint, 39 tests pytest, pipeline de bout en bout, dbt, qualité, images) | `github.com/SgLgE/neoretail` |
 | L3 Pipelines | DAG batch (9 sources), topic Kafka + consumer → Bronze, dbt `stg_` / `int_` / `dim_` / `fct_` | `dags/`, `streaming/`, `dbt/` |
 | L4 Qualité | Contrats YAML, Great Expectations, data docs ; 13/13 tables Gold couvertes | `quality/`, portail :8082 |
 | L5 ML | Forecast suivi dans MLflow, gate de promotion, inférence batch | `ml/` |
@@ -601,7 +601,7 @@ Dashboard « NeoRetail — Pilotage », provisionné par `make bi-setup`. Il lit
 
 Après les captures précédentes, `make incident-stream` a arrêté le consumer et renvoyé 60 000 événements.
 
-- **Détection** : `ClickstreamConsumerDown` est passée en FIRING 1 min 05 après le lancement de l'incident, puis a été notifiée au webhook `alert-sink`.
+- **Détection** : `ClickstreamConsumerDown` est passée en FIRING 1 min 05 après le lancement de l'incident (attendu : 1 min à 1 min 30 selon le cycle d'évaluation, § 8.3), puis a été notifiée au webhook `alert-sink`.
 - **Reprise** : `make recover-stream` a vidé le backlog en 22 s. L'alerte est repassée en RESOLVED au cycle d'évaluation suivant.
 - **Effet secondaire visible** : sur la seconde capture, `ClickstreamLatencyHigh` est en *pending*. Les événements restés en attente dans Kafka pendant la panne ont une latence élevée. L'alerte ne s'est pas déclenchée.
 

@@ -1,16 +1,16 @@
 flowchart TB
-  subgraph BRONZE["BRONZE · Delta / MinIO"]
+  subgraph BRONZE["BRONZE#160;·#160;Delta#160;/#160;MinIO"]
     direction TB
     b1["9 tables batch + clickstream<br/>texte brut + _partition_date, _ingested_at, _source<br/>customer_id → customer_id_hash"]
   end
-  subgraph SILVER["SILVER · dbt"]
+  subgraph SILVER["SILVER#160;·#160;dbt"]
     direction LR
     s1["10 stg_* : typage, dédoublonnage,<br/>dernier snapshot des référentiels"]
     s2["4 int_* : règles qualité<br/>dq_issue (bloquant) / is_* (warn)"]
     s3["dq_quarantine : lignes exclues + motif"]
     s1 --> s2 --> s3
   end
-  subgraph GOLD["GOLD · dbt → serving"]
+  subgraph GOLD["GOLD#160;·#160;dbt#160;→#160;serving"]
     direction LR
     g1["5 dim_* · 5 fct_*"]
     g2["kpi_daily · kpi_channel_daily<br/>(semantic layer)"]
