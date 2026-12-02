@@ -50,16 +50,15 @@ L'architecture est **agnostique du cloud** : chaque brique a un équivalent mana
 | **Benoit Rousseau** | Analytics engineer | `dbt/` (Silver `stg_`/`int_`, quarantaine, Gold en étoile, couche sémantique), `quality/` (data contracts, Great Expectations, complétude, data docs), dictionnaire de données, incident B | dbt Silver/Gold 14 + Qualité 10 |
 | **Ahmed Sfaxi** | Data scientist / MLOps et BI | `ml/` (features, forecast, gate, MLflow, inférence batch), `bi/` (publication `serving`, dashboard Metabase provisionné), échantillon de test du pack | ML 14 + BI 8 |
 
-Chacun est **propriétaire** de son périmètre : il le code, le documente et le présente. Chaque PR est relue par au moins un autre membre avant d'être fusionnée sur `main`. Le dossier, le post-mortem et la soutenance sont réalisés à quatre.
+**Répartition retenue** : chacun est **propriétaire** de son périmètre ; il le code, le documente et le présente. Le dossier, le post-mortem et la soutenance sont réalisés à quatre.
 
-**Soutenance** (démo de bout en bout, ~20 min) : Hadrien présente le contexte, l'architecture et la sécurité ; Enzo l'ingestion et l'incident A (panne du consumer) ; Benoit le modèle Gold, la qualité et l'incident B (livraison corrompue) ; Ahmed le forecast et le dashboard. Hadrien conclut avec les SLO et le post-mortem.
+**Répartition retenue pour la soutenance** (démo de bout en bout, ~20 min) : Hadrien présente le contexte, l'architecture et la sécurité ; Enzo l'ingestion et l'incident A (panne du consumer) ; Benoit le modèle Gold, la qualité et l'incident B (livraison corrompue) ; Ahmed le forecast et le dashboard. Hadrien conclut avec les SLO et le post-mortem.
 
 **Méthode de travail.**
 
 - Dépôt Git unique avec CI GitHub Actions : lint ruff, 34 tests pytest, pipeline de bout en bout hors Docker, `dbt build`, qualité, construction des images.
 - Une décision d'architecture = un ADR court (8 ADR, résumés au § 11).
 - Commits en français.
-- Branches `feat/<périmètre>-<sujet>`, PR vers `main`, CI verte obligatoire. [TODO : rituels de l'équipe — fréquence des points, outil de suivi]{.todo}
 
 > **Assistance d'une IA.** La base de code (pipelines, modèles dbt, contrats, scripts d'exploitation, documentation) a été **développée avec l'assistance d'une IA, Claude (Anthropic)**, utilisée comme assistant de programmation. L'équipe a gardé la maîtrise du projet :
 >
@@ -265,7 +264,7 @@ Le profilage du pack a révélé des incohérences voulues par l'énoncé. Chacu
 - **Dictionnaire de données** (`docs/data_dictionary.md`). Il est **généré** à partir des descriptions dbt, des contrats et des types réels. La CI échoue s'il n'est pas à jour.
 - **Metastore.** Le catalogue est dbt (`manifest.json` et `catalog.json`) avec les métadonnées Delta. Il n'y a pas de Hive Metastore ni d'Unity Catalog : c'est une limite assumée (§ 12).
 
-[TODO : réponse de l'enseignant à la question « DuckDB + dbt docs suffisent-ils comme catalogue ? »]{.todo}
+**Position retenue.** À l'échelle du projet, le couple *journal Delta + dbt docs* joue le rôle de metastore et de catalogue : le schéma de chaque table Bronze est porté par son journal Delta, et celui de Silver/Gold par le `catalog.json` de dbt, avec descriptions, tests et lineage. En production multi-équipes, un catalogue dédié (Unity Catalog, AWS Glue ou OpenMetadata) deviendrait nécessaire pour les droits par table, la recherche et la propriété des données (§ 12.3).
 
 # 7. Sécurité et RGPD
 
@@ -285,7 +284,7 @@ Le profilage du pack a révélé des incohérences voulues par l'énoncé. Chacu
 
 **Droits des personnes.**
 
-- **Effacement (art. 17).** Le flux CDC contient 986 suppressions. La cible est de les propager en Silver et Gold et de purger Bronze par `DELETE` Delta suivi d'un `VACUUM`. Ce n'est **pas encore implémenté** (§ 12). Le registre de traitement et la durée de conservation sont à formaliser. [TODO : durée de conservation retenue par l'équipe]{.todo}
+- **Effacement (art. 17).** Le flux CDC contient 986 suppressions. La cible est de les propager en Silver et Gold et de purger Bronze par `DELETE` Delta suivi d'un `VACUUM`. Ce n'est **pas encore implémenté** (§ 12). **Durées de conservation retenues** : données clients pseudonymisées conservées **3 ans après le dernier achat** (recommandation de la CNIL pour les clients et prospects), puis purgées ; clickstream brut en Bronze **13 mois** ; pièces comptables (ventes, écritures ERP) **10 ans** (obligation légale) ; les agrégats Gold sans donnée personnelle sont conservés sans limite. Les finalités, bases légales, durées et écarts sont consignés dans le **registre des traitements** (`docs/registre_traitements.md`).
 - **Consentement.** `consent_marketing` est exposé dans `dim_customer` pour filtrer les usages marketing.
 
 ## 7.2 Sécurité de la plateforme
@@ -307,7 +306,7 @@ Le profilage du pack a révélé des incohérences voulues par l'énoncé. Chacu
 - **Supply chain.**
     - Images épinglées par version (sauf MinIO et aws-cli, voir post-mortem).
     - Ruff épinglé, dépendances Python figées dans `requirements*.txt`.
-    - [TODO : scan d'images (Trivy) si le temps le permet]{.todo}
+    - Prochaine étape : un scan de vulnérabilités des images (Trivy) dans la CI.
 
 # 8. SLO, observabilité et exploitation
 
@@ -382,7 +381,7 @@ Il lit uniquement `serving.gold` avec le rôle `bi_reader`. Il est en français 
 
 **Choix de la conversion.** Les sessions du pack sont incohérentes : une même session s'étale sur plusieurs mois et mélange plusieurs clients. Le taux est donc défini au niveau événement (achats / vues produit) plutôt qu'au niveau session. Ce choix est documenté dans le dictionnaire.
 
-[TODO : capture d'écran du dashboard à insérer (img/dashboard.png)]{.todo}
+![Dashboard « NeoRetail — Pilotage » (Metabase, données du pack)](img/dashboard.png){width=78%}
 
 # 10. Machine learning : prévision de la demande
 
@@ -466,33 +465,40 @@ Backtest de l'inférence du 25 au 31/08 : MAPE 4,6 %, couverture P10–P90 de 76
 2. **Catalogue d'entreprise** (Unity Catalog, DataHub ou OpenMetadata). Il apporterait le lineage de colonne, la propriété des données et la classification automatique des PII.
 3. **Features temps réel** à partir du clickstream (recommandation, détection d'abandon de panier).
 4. **Data contracts côté producteur**, validés dès la DLQ (schema registry Avro ou Protobuf).
-5. **FinOps** : estimation du coût cloud du socle. [TODO : chiffrage si demandé]{.todo}
+5. **FinOps** : chiffrer le coût d'un déploiement cloud du socle (calcul, stockage objet, services managés) avant toute mise en production.
 
 # 13. Bilan de l'équipe
 
-[TODO : bilan collectif — ce qui a bien marché, ce qui serait fait autrement (½ page)]{.todo}
+**Livrables.**
 
-**Retours personnels**
+| Livrable | État | Où |
+|---|---|---|
+| L1 Dossier d'architecture | Ce document | `make dossier` |
+| L2 Dépôt Git | CI GitHub Actions verte (lint, 34 tests, pipeline de bout en bout, dbt, qualité, images) | `github.com/SgLgE/neoretail` |
+| L3 Pipelines | DAG batch (9 sources), topic Kafka + consumer → Bronze, dbt `stg_` / `int_` / `dim_` / `fct_` | `dags/`, `streaming/`, `dbt/` |
+| L4 Qualité | Contrats YAML, Great Expectations, data docs ; 13/13 tables Gold couvertes | `quality/`, portail :8082 |
+| L5 ML | Forecast suivi dans MLflow, gate de promotion, inférence batch | `ml/` |
+| L6 Dashboard | 5 KPI dans Metabase, provisionné par script | `bi/` |
+| L7 Observabilité | 6 SLO + 1 SLO ML, 11 alertes Grafana, alerting simulé par webhook | `infra/`, `docs/slo.md` |
+| L8 Soutenance | Démo `make demo` et 2 incidents scriptés avec reprise | `docs/incident_runbook.md` |
+| Post-mortem | 1 page, 3 risques | `docs/dossier/postmortem.pdf` |
 
-- **Hadrien Lennon** — [TODO : apprentissages, difficultés, ce que je retiens (3–4 lignes)]{.todo}
-- **Enzo Michon** — [TODO : idem]{.todo}
-- **Benoit Rousseau** — [TODO : idem]{.todo}
-- **Ahmed Sfaxi** — [TODO : idem]{.todo}
+**Résultats mesurés.** Installation complète en 18 min 18 depuis zéro ; 0 perte et 0 doublon en Gold au contrôle de bout en bout ; MAPE du forecast de 4,79 % (naïf J-7 : 6,89 %) ; latence streaming p95 de 10,9 s.
 
-**Correspondance avec les blocs de compétences RNCP**
+**Difficultés rencontrées** (détaillées dans le post-mortem) : images MinIO retirées de deux registres, port 5000 occupé par AirPlay, mise en veille du poste qui gèle Docker, incohérences massives du pack, complétude globale qui masquait l'incident B, verrou DuckDB pendant une reprise. Une première version de la plateforme, construite sur un générateur de données maison, a été adaptée à l'arrivée du pack (ADR 0004).
+
+**Non réalisé** : SCD de type 2 sur `dim_customer`, propagation des effacements RGPD, purge automatique selon les durées de conservation, scan de vulnérabilités des images (§ 12.2).
+
+Les retours personnels de chaque membre sont recueillis dans `docs/dossier/retours_personnels.md` ; `make dossier` les ajoute en annexe de ce document dès qu'ils sont remplis.
+
+**Correspondance avec les blocs de compétences RNCP38919** (intitulés repris du sujet, page 4)
 
 | Bloc | Éléments du projet |
 |---|---|
-| BC01 — Concevoir l'architecture | §§ 2, 4, 5, 11 (ADR) ; sécurité et RGPD (§ 7) |
-| BC02 — Développer les pipelines | §§ 3, 6 ; idempotence, CI |
-| BC03 — Exploiter et superviser | § 8 (SLO, alerting, incidents, runbooks) |
-| BC04 — Valoriser les données | §§ 9, 10 (BI, ML) |
+| BC01 — Concevoir des architectures de données | Ce dossier ; zones Bronze/Silver/Gold (§ 2) ; architecture physique (§ 4) ; modèle en étoile (§ 5) ; catalogue (§ 6.3) ; sécurité et RGPD (§ 7) ; ADR (§ 11) |
+| BC02 — Développer/industrialiser des pipelines | Airflow et Kafka (§ 3), dbt, tests, reprise (§ 8.3–8.4), packaging Docker (§ 4), CI/CD (§ 1.4), pipeline ML (§ 10) |
+| BC03 — Gouvernance/qualité/sécurité des données | Great Expectations et data contracts (§ 6.1–6.2), lineage (§ 6.3), rôles et accès, registre des traitements (§ 7) |
+| BC04 — Pilotage & communication | KPI (§ 9), SLO (§ 8), documentation (portail, dictionnaire), gestion des risques (post-mortem) et dette technique (§ 12) |
 
-[TODO : vérifier l'intitulé exact des blocs dans le référentiel de la formation]{.todo}
 
-**Annexes dans le dépôt** :
-
-- `docs/adr/` (8 ADR), `docs/slo.md`, `docs/incident_runbook.md`, `docs/data_dictionary.md` ;
-- `quality/contracts/` ;
-- README (démarrage rapide, démo de soutenance) ;
-- portail de documentation (`make docs`, :8082).
+**Annexes dans le dépôt** : `docs/adr/` (8 ADR), `docs/slo.md`, `docs/incident_runbook.md`, `docs/data_dictionary.md`, `quality/contracts/`, README (démarrage rapide, démo de soutenance) et portail de documentation (`make docs`, :8082).

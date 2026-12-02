@@ -170,9 +170,11 @@ Workflow : après chaque étape, `make lint` + `make test`, puis commit, push si
 5. Observabilité : alertes Grafana, mesure des SLO ; incident simulé + reprise pour la démo.
 6. Bonus : SCD2 `dim_customer` avec le CDC ; Gold en Delta + catalogue dédié si le prof l'exige
    (question posée : DuckDB + dbt docs suffisent-ils comme metastore/catalogue ?).
-7. ~~Livrables L1 + post-mortem~~ : faits (`make dossier`, 2026-12-02). **Reste à l'équipe** : compléter les TODO
-   surlignés (logo, rituels, retours personnels, durée de conservation RGPD, capture du dashboard
-   `img/dashboard.png`, intitulés RNCP), puis `make dossier`.
+7. ~~Livrables L1 + post-mortem~~ : faits (`make dossier`, 2026-12-02), plus aucun TODO. Registre RGPD :
+   `docs/registre_traitements.md`. Restent à l'équipe : valider la « répartition retenue » des rôles (§ 1.4, team_plan) ;
+   remplir `docs/dossier/retours_personnels.md` (intégré en annexe par `make dossier` quand plus aucun `*À remplir*`) ;
+   faire valider durées de conservation et position catalogue (§ 6.3). Ne rien affirmer d'invérifiable dans le dossier
+   (pas de branches/PR : historique = commits directs sur main). Intitulés RNCP38919 = page 4 du sujet.
 8. **Prochaine étape** : répétition soutenance (`make demo`, puis incidents A et B du README).
 
 ## Règles de travail

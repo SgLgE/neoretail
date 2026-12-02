@@ -2,7 +2,7 @@
 
 La répartition est alignée sur le barème (100 pts). Chacun est **propriétaire** de son périmètre, c'est-à-dire qu'il code, documente et présente sa partie. Tout le monde relit les PR des autres, avec au moins 1 review avant de merger sur `main`.
 
-| | Membre | Rôle | Périmètre (dossiers) | Barème |
+| | Membre (répartition retenue, à valider par l'équipe) | Rôle | Périmètre (dossiers) | Barème |
 |---|---|---|---|---|
 | **A** | Hadrien Lennon | Architecte / DevOps | `infra/`, `docker-compose.yml`, CI, dossier d'architecture (`docs/dossier/`), ADR, sécurité et RGPD, observabilité | 15 + 10 = 25 |
 | **B** | Enzo Michon | Ingestion | `dags/`, `src/neoretail/`, `streaming/` | 12 + 12 = 24 |

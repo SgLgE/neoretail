@@ -19,10 +19,14 @@ done
 
 build() {  # build <source.md> <titre d'en-tête> [classe du body]  (dossier : page de garde cover.html + sommaire)
   local src=$1 title=$2 cls=${3:-}
-  local base=${src%.md}
+  local base=${src%.md} extra=()
+  # Annexe des retours personnels : intégrée seulement quand chaque membre a rempli sa partie
+  if [[ $src == dossier_architecture.md ]] && ! grep -qF '*À remplir*' retours_personnels.md; then
+    extra=(retours_personnels.md); echo "    + annexe retours_personnels.md"
+  fi
   echo "==> 2. $src -> $base.html (pandoc)"
   local toc=(); [[ -z $cls ]] && toc=(--toc --toc-depth=2 --include-before-body cover.html)
-  docker run --rm -u "$USR" -v "$PWD:/data" "$PANDOC" "$src" -o "$base.html" \
+  docker run --rm -u "$USR" -v "$PWD:/data" "$PANDOC" "$src" ${extra[@]+"${extra[@]}"} -o "$base.html" \
     --standalone --embed-resources --css style.css --metadata lang=fr ${toc[@]+"${toc[@]}"} \
     --metadata pagetitle="$title"
   [[ -n $cls ]] && sed -i.bak "s/<body>/<body class=\"$cls\">/" "$base.html" && rm -f "$base.html.bak"
