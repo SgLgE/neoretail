@@ -7,7 +7,7 @@ Toutes les commandes ont été testées sur le pack complet dans Docker (2026-12
 
 ```bash
 caffeinate -i &                       # le Mac ne doit pas se mettre en veille (Docker gelé)
-make ps                               # 16 services up / healthy
+make ps                               # 15 services up (producer arrêté après le rejeu : normal)
 make e2e-check                        # RÉSULTAT : OK
 make slo WINDOW=1h                    # état des SLO de départ
 ```

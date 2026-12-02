@@ -3,7 +3,7 @@ SHELL := /bin/bash
 # Python de l'environnement actif (conda/venv) : python s'il existe, sinon python3
 PYTHON ?= $(shell command -v python >/dev/null 2>&1 && echo python || echo python3)
 COMPOSE := docker compose --profile streaming --profile bi --profile obs
-AF := $(COMPOSE) exec airflow-scheduler
+AF := $(COMPOSE) exec -T airflow-scheduler
 # Pack de données du prof (hors Git) et fenêtre de rejeu quotidien par défaut (fin de période du pack)
 PACK_ZIP ?= $(HOME)/Downloads/neoretail bigdata pack M2-20261202.zip
 START ?= 2026-08-25
@@ -12,7 +12,10 @@ DS ?= $(END)
 END ?= 2026-08-31
 
 .DEFAULT_GOAL := help
-.PHONY: bi-setup slo incident-stream recover-stream incident-batch recover-batch help env pack pack-sample load-history e2e-check docs dictionary up down restart ps logs clean backfill quality train predict test lint
+.PHONY: demo bi-setup slo incident-stream recover-stream incident-batch recover-batch help env pack pack-sample load-history e2e-check docs dictionary up down restart ps logs clean backfill quality train predict test lint
+
+demo: ## TOUT en une commande (18 min mesurées, ~30 min au 1er lancement) : up, load-history, rejeu, backfill, train, predict, bi-setup, e2e-check
+	./scripts/demo.sh
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n",$$1,$$2}'

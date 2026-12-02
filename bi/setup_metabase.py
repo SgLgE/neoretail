@@ -32,7 +32,8 @@ DASHBOARD = "NeoRetail — Pilotage"
 
 # Fenêtre « récente » des indicateurs : 30 derniers jours DE DONNÉES (le pack s'arrête au 2026-08-31)
 LAST_30 = "date_day > (select max(date_day) from gold.kpi_daily) - interval '30 days'"
-EUR = {"number_style": "currency", "currency": "EUR", "currency_style": "symbol"}
+# Format français : « 11 127 071 € » (le style « currency » de Metabase met le symbole devant : on suffixe)
+EUR = {"number_style": "decimal", "suffix": " €"}
 PCT = {"number_style": "percent", "decimals": 1}
 
 # --- Questions (SQL natif sur le schéma gold de serving) ------------------------------------------------------------
@@ -92,9 +93,9 @@ where f.forecast_origin = (select o from origine)""",
         "viz": {"column_settings": {'["name","mape"]': PCT}},
     },
     "ca_canal": {
-        "name": "1 · CA par canal (mensuel)",
-        "description": "CA net de remise par canal et par mois. Magasin = ventes POS, en ligne = commandes "
-                       "non annulées.",
+        "name": "1 · CA par canal (mensuel, empilé)",
+        "description": "CA net de remise par canal et par mois, aires empilées (hauteur totale = CA total). "
+                       "Magasin = ventes POS, en ligne = commandes non annulées.",
         "display": "area",
         "sql": """select date_trunc('month', date_day)::date as mois,
        case channel when 'store' then 'Magasin' when 'web' then 'Web' when 'mobile' then 'Mobile'
@@ -260,6 +261,16 @@ class Metabase:
             print(f"  connecté : {ADMIN_EMAIL}")
 
 
+def apply_french_settings(mb: Metabase) -> None:
+    """Locale fr et format des nombres « 11 127 071,5 » (séparateurs : décimal « , », milliers espace)."""
+    mb.call("PUT", "/api/setting/site-locale", {"value": "fr"})
+    mb.call("PUT", "/api/setting/custom-formatting", {"value": {
+        "type/Number": {"number_separators": ", "},
+        "type/Currency": {"currency": "EUR", "currency_style": "symbol", "currency_in_header": False},
+        "type/Temporal": {"date_style": "D MMMM YYYY", "date_abbreviate": True, "time_enabled": None}}})
+    print("  Metabase en français (locale fr, nombres « 11 127 071 € », dates « 31 août 2026 »)")
+
+
 def ensure_database(mb: Metabase) -> int:
     details = {"host": os.getenv("SERVING_HOST", "postgres"), "port": 5432, "dbname": "serving",
                "user": "bi_reader", "password": os.getenv("BI_READER_PASSWORD", "bi_reader_pwd"), "ssl": False,
@@ -305,8 +316,9 @@ def upsert_cards(mb: Metabase, db_id: int, coll_id: int) -> tuple[dict[str, int]
     existing = collection_items(mb, coll_id, "card")
     ids, errors = {}, 0
     for key, c in CARDS.items():
+        viz = {**c["viz"], "scalar.compact_primary_number": False} if c["display"] == "scalar" else c["viz"]
         body = {"name": c["name"], "description": c["description"], "display": c["display"],
-                "collection_id": coll_id, "visualization_settings": c["viz"],
+                "collection_id": coll_id, "visualization_settings": viz,
                 "dataset_query": {"type": "native", "database": db_id,
                                   "native": {"query": c["sql"], "template-tags": {}}}}
         if c["name"] in existing:
@@ -320,6 +332,11 @@ def upsert_cards(mb: Metabase, db_id: int, coll_id: int) -> tuple[dict[str, int]
         errors += not ok
         status = "OK" if ok else f"ERREUR {res.get('error')}"
         print(f"  [{status}] {c['name']} ({res.get('row_count', 0)} lignes)")
+    managed = {c["name"] for c in CARDS.values()}
+    for name, card_id in existing.items():
+        if name not in managed:
+            mb.call("PUT", f"/api/card/{card_id}", {"archived": True})
+            print(f"  question archivée (plus gérée par le script) : {name}")
     return ids, errors
 
 
@@ -351,6 +368,7 @@ def main() -> int:
     print(f"Metabase : {URL}")
     mb.wait_ready()
     mb.login_or_setup()
+    apply_french_settings(mb)
     db_id = ensure_database(mb)
     coll_id = ensure_collection(mb)
     card_ids, errors = upsert_cards(mb, db_id, coll_id)

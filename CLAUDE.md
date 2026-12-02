@@ -53,7 +53,7 @@ incident simulé + reprise) · post-mortem 1 page (3 risques + mitigations).
   quality, build des images. CI verte.
 
 ## Commandes
-`make env` · `make pack` · `make up` · `make load-history` · `make ps` · `make down` (garde les volumes) · `make clean` (efface tout) ·
+**`make demo`** (tout en une commande, chronométré : scripts/demo.sh) · `make env` · `make pack` · `make up` · `make load-history` · `make ps` · `make down` (garde les volumes) · `make clean` (efface tout) ·
 `make backfill START=... END=...` (défaut 2026-08-25..31) · `make pack-sample` · `make train` · `make predict` · `make quality` · `make docs` (portail :8082) · `make dictionary` ·
 `make logs s=consumer` · `make e2e-check` · `make test` · `make lint`.
 UIs : Airflow :8080 (admin/admin) · MinIO :9001 · Redpanda :8088 · **MLflow :5050** · Metabase :3000 ·
@@ -130,7 +130,12 @@ Workflow : après chaque étape, `make lint` + `make test`, puis commit, push si
   collection NeoRetail, 11 questions SQL natives, dashboard « NeoRetail — Pilotage » (http://localhost:3000/dashboard/2
   sur l'install actuelle ; l'id peut changer après make clean, le script l'affiche). Base H2 persistée (volume
   `metabase-data`). Valeurs 30 j : CA 11,1 M€, panier en ligne 318 €, retour 3,3 %, conversion 24,7 %, MAPE 4,6 %.
-- [ ] **E. Finitions** : README, run Docker complet (`make clean up load-history backfill`).
+- [x] **E. Finitions** : `make demo` (scripts/demo.sh : prérequis, up, attente services, load-history, attente fin du
+  rejeu + lag 0, backfill, train, predict, bi-setup, e2e-check ; chronométré → reports/demo_timings.md ; caffeinate
+  auto sur Mac) ; README démarrage rapide + « Démo soutenance » ; Metabase en français (`11 127 071 €`, suffixe € car
+  le style currency met le symbole devant) ; REPLAY_RATE=2000 par défaut. Run complet `make clean && make demo` (2026-12-02) :
+  OK du premier coup en 18 min 18 (rejeu 8 min 18, backfill 8 min 35, le reste < 1 min/étape ; images déjà construites),
+  e2e-check OK, 0 doublon, MAPE 4,79 %. 15 services up + producer arrêté (normal après le rejeu).
 
 ## Étapes suivantes (demandées le 2026-12-02)
 - [x] **ML** (option « forecast omnicanal » choisie) : voir ADR 0006 et État actuel.
@@ -160,7 +165,8 @@ Workflow : après chaque étape, `make lint` + `make test`, puis commit, push si
 5. Observabilité : alertes Grafana, mesure des SLO ; incident simulé + reprise pour la démo.
 6. Bonus : SCD2 `dim_customer` avec le CDC ; Gold en Delta + catalogue dédié si le prof l'exige
    (question posée : DuckDB + dbt docs suffisent-ils comme metastore/catalogue ?).
-7. Livrables : dossier d'architecture PDF, post-mortem, répétition soutenance.
+7. **Prochaine étape** — livrables : dossier d'architecture PDF (L1), post-mortem 1 page (3 risques + mitigations),
+   répétition soutenance (`make demo`, puis incidents A et B du README).
 
 ## Règles de travail
 - Ne jamais committer `.env`, `data/`, `*.duckdb`. Garder la CI verte (`make lint`, `make test`).
