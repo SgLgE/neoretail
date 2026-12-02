@@ -1,4 +1,7 @@
-"""Garde-fou de reproductibilité : aucune image Docker externe ne doit flotter sur `latest` (risque n°1 du post-mortem)."""
+"""Garde-fou de reproductibilité : aucune image Docker externe ne flotte sur `latest`.
+
+Risque n°1 du post-mortem : une image qui change ou disparaît casse la plateforme.
+"""
 from __future__ import annotations
 
 from pathlib import Path
