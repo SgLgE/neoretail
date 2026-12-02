@@ -61,9 +61,14 @@ Grafana :3001 · Prometheus :9090 · métriques consumer :8000/metrics.
 - Docker Desktop : 10 Go RAM alloués (Mac Apple Silicon, 24 Go).
 
 ## État actuel (déc. 2026)
-- Plateforme validée en local avec l'ancien générateur (streaming OK, latence ~10 s, DLQ ~0,6 % voulu).
-  Le Bronze MinIO contient encore l'ancien schéma : faire `make clean` puis `make up` et `make load-history` avant
-  le prochain run Docker.
+- **Plateforme validée de bout en bout dans Docker avec le pack (2026-12-02)** : `make clean` → `make up` →
+  `make load-history` (3,37 M lignes en 10 s) → `make backfill` (7 runs 2026-08-25..31, 0 échec ; ~1,5 min/run :
+  dbt 12 s, qualité 14 s, publication Postgres ~1 min) → `make e2e-check` = OK. Rejeu clickstream 1 M évts en 500 s
+  (REPLAY_RATE=2000) : 995 025 en Bronze + 4 975 en DLQ, 0 doublon, 0 erreur d'écriture, latence ~11 s, lag 0.
+  Gold : 12 tables, contrats 12/12, 12 tables publiées dans serving. Dernier KPI (31/08) : CA 364 913 €,
+  panier en ligne 316 €, retour 2,8 %, conversion 24,9 %.
+- Piège : le Mac sur batterie se met en veille et gèle Docker (backfill figé 54 min, « Heartbeat recovered »).
+  Brancher le secteur ou lancer `caffeinate -i` pendant les longs traitements.
 - Données = **pack du prof**, décompressé dans `data/pack/neoretail_bigdata_pack/` (hors Git). Le générateur
   maison est supprimé. Tests et CI utilisent `tests/fixtures/pack_sample/` (~100 Ko, FK cohérentes).
 - ML : MAPE 18 % (baseline naïve J-7 : 21 %) sur données générées ; jamais lancé dans Docker.
@@ -104,8 +109,8 @@ Workflow : après chaque étape, `make lint` + `make test`, puis commit, push si
   retours signalés, commandes sans lignes, region NULL), seuil de complétude via dq_quarantine, data docs,
   `docs/data_dictionary.md` (encore sur l'ancien schéma).
 - [x] **D. Rejeu clickstream** (fait avant C) : `streaming/replay_pack.py` remplace le simulateur (supprimé),
-  consumer adapté, 5 tests streaming sans Kafka, `make e2e-check` (scripts/e2e_check.py). Pas testé avec un vrai
-  Kafka par Claude (Docker éteint) : validation = relance Docker complète par l'équipe.
+  consumer adapté, 5 tests streaming sans Kafka, `make e2e-check` (scripts/e2e_check.py). Validé dans Docker
+  (voir État actuel). Correctif : `make backfill` inclut le jour END (DAG à 02:00 → borne `END`T23:59:59).
 - [ ] **E. Finitions** : README, run Docker complet (`make clean up load-history backfill`), ML adapté
   (features sur fct_sales magasin seulement : envisager la demande omnicanale).
 

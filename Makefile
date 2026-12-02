@@ -49,7 +49,8 @@ clean: ## Arrête et SUPPRIME les volumes (repart de zéro)
 	$(COMPOSE) down -v
 
 backfill: ## Rejoue le DAG batch jour par jour (START..END, défaut 2026-08-25..31)
-	$(AF) airflow dags backfill neoretail_batch_daily -s $(START) -e $(END)
+	@# DAG planifié à 02:00 : la fin est END 23:59:59, sinon le run du jour END est exclu
+	$(AF) airflow dags backfill neoretail_batch_daily -s $(START) -e $(END)T23:59:59
 
 e2e-check: ## Vérifie la plateforme couche par couche (Bronze, Gold, qualité, serving) + streaming
 	$(AF) python /opt/airflow/scripts/e2e_check.py

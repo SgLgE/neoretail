@@ -33,6 +33,20 @@ def check(cond: bool, msg: str, blocking: bool = True) -> None:
     ok &= cond or not blocking
 
 
+def consumer_metric(name: str) -> int | None:
+    """Compteur Prometheus du consumer streaming (joignable sur le réseau Docker), None si injoignable."""
+    import urllib.request
+    try:
+        body = urllib.request.urlopen(os.getenv("CONSUMER_METRICS_URL", "http://consumer:8000/metrics"),
+                                      timeout=3).read().decode()
+    except OSError:
+        return None
+    for line in body.splitlines():
+        if line.startswith(name + " "):
+            return int(float(line.split()[1]))
+    return None
+
+
 def bronze() -> None:
     print("1. Bronze (Delta sur", settings.lake_root, ")")
     for table in [*SOURCES, "clickstream"]:
@@ -44,8 +58,12 @@ def bronze() -> None:
         df = dt.to_pyarrow_dataset()
         n = df.count_rows()
         if table == "clickstream":
-            check(n > 0, f"{table:<17} {n:>9} événements (rejeu en cours si < {CLICKSTREAM_TOTAL}, doublons "
-                         "possibles en at-least-once)", blocking=True)
+            dlq = consumer_metric("clickstream_dlq_total")
+            n_ids = len(df.to_table(columns=["event_id"]).column(0).unique())
+            detail = f"{n_ids} event_id distincts, {n - n_ids} doublon(s) at-least-once (dédoublonnés en Silver)"
+            if dlq is not None:
+                detail += f" ; + {dlq} en DLQ = {n_ids + dlq} / {CLICKSTREAM_TOTAL} rejoués"
+            check(n > 0, f"{table:<17} {n:>9} événements : {detail}")
         elif SOURCES[table].is_referential:
             snapshots = len(set(df.to_table(columns=["_partition_date"]).column(0).to_pylist()))
             per_snapshot = n // max(snapshots, 1)
