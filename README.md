@@ -32,6 +32,7 @@ make load-history # charge tout l'historique du pack en Bronze (une fois, rejoua
 make backfill     # rejoue le DAG quotidien sur 2026-08-25..31 : Bronze -> Silver -> Gold -> qualité -> BI
 make train        # entraîne le forecast omnicanal (MLflow :5050, gate MAPE < 15 %)
 make predict      # prévisions J+1..J+7 (+ P10/P90) -> gold.forecast_demand -> Metabase
+make slo          # mesure des SLO depuis Prometheus (rapport reports/slo_<date>.md)
 make predict      # prévisions J+1..J+7 publiées pour le dashboard
 ```
 
@@ -47,6 +48,9 @@ reprend là où il s'était arrêté après un `make down` / `make up`. `make e2
 | MinIO (lakehouse) | http://localhost:9001 | voir `.env` |
 | Redpanda Console (Kafka) | http://localhost:8088 | — |
 | MLflow | http://localhost:5050 | — |
+| Grafana (dashboard SLO, alertes) | http://localhost:3001 | admin / admin |
+| Alert-sink (notifications reçues) | http://localhost:8099 | — |
+| Pushgateway | http://localhost:9091 | — |
 | Metabase | http://localhost:3000 | à créer au 1er lancement |
 | Grafana | http://localhost:3001 | admin / voir `.env` |
 | Prometheus | http://localhost:9090 | — |

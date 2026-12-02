@@ -89,6 +89,23 @@ def _log_sklearn(model, name: str, example: pd.DataFrame) -> None:
         mlflow.sklearn.log_model(model, name=name, input_example=example)
 
 
+def push_metrics(m: dict, promoted: bool) -> None:
+    """MAPE modèle vs baselines -> Pushgateway (dashboard SLO, alerte dérive du forecast). Jamais bloquant."""
+    try:
+        from neoretail.metrics import push
+    except ImportError:
+        return
+    import time
+    push("neoretail_ml_train", {
+        "neoretail_forecast_mape": [({"model": "hgb"}, m["mape_model"]),
+                                    ({"model": "naive_j7"}, m["mape_baseline_naive_j7"]),
+                                    ({"model": "moving_avg_28"}, m["mape_baseline_moving_avg_28"])],
+        "neoretail_forecast_interval_coverage": m["interval_p10_p90_coverage"],
+        "neoretail_forecast_promoted": float(promoted),
+        "neoretail_forecast_last_train_timestamp": time.time(),
+    })
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--warehouse", default=os.getenv("DUCKDB_PATH", "/opt/lake/warehouse_dev.duckdb"))
@@ -142,6 +159,8 @@ def main():
         print(f"MAPE modèle            : {m['mape_model']:.2%}  (objectif < {TARGET_MAPE:.0%})")
         print(f"Intervalle P10-P90     : couverture {m['interval_p10_p90_coverage']:.0%} (attendu ~80 %), "
               f"largeur {m['interval_p10_p90_width_pct']:.1%}")
+
+        push_metrics(m, res["promoted"])
 
         # Gate qualité : registry seulement si le modèle bat l'objectif ET la baseline naïve
         if res["promoted"]:

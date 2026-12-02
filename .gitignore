@@ -16,3 +16,4 @@ dbt/logs/
 logs/
 dbt/.user.yml
 .DS_Store
+/reports/

@@ -22,6 +22,7 @@ x-airflow-common: &airflow-common
     DUCKDB_PATH: /opt/lake/warehouse_${DBT_TARGET:-dev}.duckdb
     DBT_PROFILES_DIR: /opt/airflow/dbt
     MLFLOW_TRACKING_URI: http://mlflow:5000
+    PUSHGATEWAY_URL: http://pushgateway:9091   # SLI des jobs batch (src/neoretail/metrics.py)
     SERVING_DB_URL: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/serving
   volumes:
     - ./dags:/opt/airflow/dags
@@ -218,21 +219,39 @@ services:
     profiles: [obs]
     volumes:
       - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./infra/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./infra/prometheus/slo_rules.yml:/etc/prometheus/slo_rules.yml:ro
     ports: ["9090:9090"]
+
+  pushgateway:          # métriques des jobs batch (qualité, batch, ML), persistées entre redémarrages
+    image: prom/pushgateway:v1.10.0
+    profiles: [obs]
+    command: ["--persistence.file=/data/pushgateway.db", "--persistence.interval=30s"]
+    volumes: [pushgateway-data:/data]
+    ports: ["9091:9091"]
+
+  alert-sink:           # alerting simulé : reçoit les notifications Grafana (webhook) -> logs + :8099
+    image: python:3.12-alpine
+    profiles: [obs]
+    command: ["python", "-u", "/app/sink.py"]
+    volumes:
+      - ./infra/alert-sink/sink.py:/app/sink.py:ro
+      - ./data/alerts:/data
+    ports: ["8099:8080"]
 
   grafana:
     image: grafana/grafana:11.3.0
     profiles: [obs]
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/neoretail_slo.json
     volumes: [./infra/grafana/provisioning:/etc/grafana/provisioning:ro]
     ports: ["3001:3000"]
-    depends_on: [prometheus]
+    depends_on: [prometheus, alert-sink]
 
 volumes:
   pg-data:
   minio-data:
   redpanda-data:
+  pushgateway-data:
   mlflow-data:
   warehouse:

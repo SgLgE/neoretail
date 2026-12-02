@@ -1,0 +1,19 @@
+# Alerting simulé : Grafana notifie un webhook (service alert-sink) au lieu de Slack / PagerDuty.
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: neoretail-astreinte
+    receivers:
+      - uid: neoretail-webhook
+        type: webhook
+        settings:
+          url: http://alert-sink:8080/alert
+          httpMethod: POST
+        disableResolveMessage: false
+policies:
+  - orgId: 1
+    receiver: neoretail-astreinte
+    group_by: [alertname, severity]
+    group_wait: 10s        # court pour la démo (prod : 30s-1m)
+    group_interval: 1m
+    repeat_interval: 4h

@@ -17,7 +17,7 @@ inférence · L6 dashboard 3–5 KPI · L7 observabilité + alerting simulé · 
 incident simulé + reprise) · post-mortem 1 page (3 risques + mitigations).
 
 ## Stack et organisation du dépôt
-- Docker Compose (13 services) : Postgres 16, MinIO (S3), Redpanda (Kafka) + console, Airflow 2.10.5
+- Docker Compose (16 services : + docs, pushgateway, alert-sink) : Postgres 16, MinIO (S3), Redpanda (Kafka) + console, Airflow 2.10.5
   (LocalExecutor), MLflow 3.1, Metabase, Prometheus, Grafana, statsd-exporter, producer/consumer streaming.
 - `src/neoretail/` lib partagée : `config.py` (env), `lake.py` (écriture Delta idempotente, replaceWhere par
   partition), `pseudo.py` (HMAC-SHA256 salé), `ingest.py` (pack `.csv.gz`/`.jsonl.gz` → Bronze, modes historique et
@@ -57,7 +57,7 @@ incident simulé + reprise) · post-mortem 1 page (3 risques + mitigations).
 `make backfill START=... END=...` (défaut 2026-08-25..31) · `make pack-sample` · `make train` · `make predict` · `make quality` · `make docs` (portail :8082) · `make dictionary` ·
 `make logs s=consumer` · `make e2e-check` · `make test` · `make lint`.
 UIs : Airflow :8080 (admin/admin) · MinIO :9001 · Redpanda :8088 · **MLflow :5050** · Metabase :3000 ·
-Grafana :3001 · Prometheus :9090 · métriques consumer :8000/metrics.
+Grafana :3001 · Prometheus :9090 · Pushgateway :9091 · alert-sink :8099 · docs :8082 · métriques consumer :8000/metrics.
 
 ## Problèmes déjà réglés — ne pas les réintroduire
 - **MinIO** : images retirées de Docker Hub puis quay.io → image `cgr.dev/chainguard/minio:latest`
@@ -129,7 +129,11 @@ Workflow : après chaque étape, `make lint` + `make test`, puis commit, push si
 
 ## Étapes suivantes (demandées le 2026-12-02)
 - [x] **ML** (option « forecast omnicanal » choisie) : voir ADR 0006 et État actuel.
-- [ ] **Observabilité** : alertes Grafana + mesure des SLO.
+- [x] **Observabilité** (ADR 0007) : Pushgateway (SLI batch/qualité/ML via `neoretail.metrics.push`, jamais bloquant),
+  recording rules `slo:*` (`infra/prometheus/slo_rules.yml`), 11 alertes Grafana provisionnées → webhook `alert-sink`
+  (:8099, `data/alerts/alerts.jsonl`), dashboard « NeoRetail — SLO & alerting » (accueil Grafana), `make slo`.
+  Testé : consumer arrêté → FIRING en ~2 min, RESOLVED < 1 min après redémarrage. Piège : statsd-exporter lit son
+  mapping au démarrage seulement (`docker compose restart statsd-exporter` après modif).
 - [ ] **Incident simulé + reprise** pour la démo (commandes à taper).
 
 ## Reste à faire (ordre de priorité)

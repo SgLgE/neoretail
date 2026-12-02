@@ -1,0 +1,31 @@
+# ADR 0007 — Observabilité : SLI dans Prometheus, alerting Grafana, alerting simulé par webhook
+
+- **Statut :** accepté (déc. 2026)
+- **Contexte :** les SLO de `docs/slo.md` couvrent trois types de traitements.
+  - Les services longs (consumer, Airflow) peuvent être scrapés directement.
+  - Les jobs batch (qualité, batch, ML) se terminent avant qu'un scrape ne les voie.
+  - Les règles Prometheus `alerts.yml` existaient, mais ne notifiaient personne (pas d'Alertmanager).
+- **Décision :**
+  - **Pushgateway** (persisté sur un volume) pour les SLI des jobs batch.
+    - `src/neoretail/metrics.py` envoie le format texte Prometheus avec urllib seul (aucune dépendance ajoutée à l'image Airflow).
+    - L'envoi n'est jamais bloquant : sans `PUSHGATEWAY_URL` (CI) ou si le Pushgateway est injoignable, le module ne fait rien.
+    - SLI poussés par la qualité : `neoretail_quality_*`, `neoretail_completeness_ratio`.
+    - SLI poussés par la nouvelle tâche `record_slo_metrics` en fin de DAG : `neoretail_batch_*`.
+    - SLI poussés par l'entraînement ML : `neoretail_forecast_*`.
+  - **SLI calculés par Prometheus** sous forme de *recording rules* (`slo:*`, `infra/prometheus/slo_rules.yml`) : fraîcheur, latence p95, disponibilité et budget d'erreur, part de DLQ.
+  - **Alerting = Grafana**, provisionné en fichiers (`provisioning/alerting/`).
+    - 11 règles, chacune avec un label `slo` et un lien vers le runbook.
+    - Un contact point webhook vers le service `alert-sink` (alerting simulé).
+    - Un seul outil pour les tableaux de bord et les alertes, versionné dans Git.
+  - **Fin des tâches Airflow** : un mapping regex StatsD crée `airflow_ti_finish{dag_id,task_id,state}`.
+    - Il couvre les task_id à point, comme `bronze.ingest_x`.
+    - Il sert aux alertes `AirflowTaskFailed` (échec définitif) et `AirflowTaskRetrying`.
+  - **Tableau de bord SLO** provisionné et défini comme page d'accueil de Grafana. `make slo` produit un rapport de mesure daté.
+- **Conséquences :**
+  - (+) Chaque SLO a un SLI, un seuil, une alerte et une mesure reproductible.
+  - (+) La chaîne a été testée de bout en bout : FIRING, puis RESOLVED.
+  - (−) La latence p95 est calculée sur une gauge (latence max de chaque micro-batch, échantillonnée toutes les 15 s), et non sur un histogramme. C'est donc une majoration.
+  - (−) Le Pushgateway conserve la dernière valeur poussée. La fraîcheur se mesure donc par l'âge de l'horodatage (`time() - …`), jamais par la seule présence de la métrique.
+- **Alternatives écartées :**
+  - Alertmanager : un service et une configuration de plus, pour le même résultat que Grafana.
+  - Exporter les rapports JSON de qualité par un exporter dédié : plus de code pour moins de généralité.

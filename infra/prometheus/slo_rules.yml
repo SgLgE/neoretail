@@ -1,0 +1,36 @@
+# SLI des SLO (docs/slo.md), pré-calculés par Prometheus (recording rules).
+# L'ALERTING est fait par Grafana (infra/grafana/provisioning/alerting/), qui notifie le service alert-sink.
+groups:
+  - name: neoretail-sli
+    interval: 30s
+    rules:
+      # SLO 1 — fraîcheur Gold : âge du dernier run batch complet (Gold validé + publié)
+      - record: slo:gold_freshness:hours
+        expr: (time() - neoretail_batch_last_success_timestamp) / 3600
+      # SLO 2 — latence streaming (envoi Kafka -> écriture Bronze), p95 sur la fenêtre
+      - record: slo:streaming_latency_seconds:p95_1h
+        expr: quantile_over_time(0.95, clickstream_end_to_end_latency_seconds[1h])
+      - record: slo:streaming_latency_seconds:p95_24h
+        expr: quantile_over_time(0.95, clickstream_end_to_end_latency_seconds[24h])
+      # SLO 3 — complétude (poussée par quality_checks)
+      - record: slo:completeness:min_ratio
+        expr: min by (severity) (neoretail_completeness_ratio)
+      # SLO 5 — disponibilité du consumer
+      - record: slo:streaming_availability:ratio_1h
+        expr: avg_over_time(up{job="clickstream-consumer"}[1h])
+      - record: slo:streaming_availability:ratio_24h
+        expr: avg_over_time(up{job="clickstream-consumer"}[24h])
+      - record: slo:streaming_availability:ratio_7d
+        expr: avg_over_time(up{job="clickstream-consumer"}[7d])
+      # budget d'erreur restant (cible 99 %) : 1 = intact, 0 = épuisé, < 0 = SLO violé
+      - record: slo:streaming_availability:error_budget_remaining_7d
+        expr: 1 - (1 - slo:streaming_availability:ratio_7d) / 0.01
+      # SLO 6 — part des messages en DLQ
+      - record: slo:dlq:ratio_1h
+        expr: >
+          increase(clickstream_dlq_total[1h])
+          / clamp_min(increase(clickstream_messages_total[1h]) + increase(clickstream_dlq_total[1h]), 1)
+      - record: slo:dlq:ratio_24h
+        expr: >
+          increase(clickstream_dlq_total[24h])
+          / clamp_min(increase(clickstream_messages_total[24h]) + increase(clickstream_dlq_total[24h]), 1)

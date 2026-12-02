@@ -1,0 +1,17 @@
+contract_version: 1.0.0
+dataset: gold.forecast_demand
+owner: equipe-data@neoretail.local
+description: Prévisions de demande omnicanale J+1..J+7 par catégorie (ml/predict_batch.py), avec intervalle P10-P90.
+consumers: [bi.dashboard_direction]
+# Produite par le DAG ML, pas par dbt : absente tant que le forecast n'a jamais tourné (CI, premier démarrage).
+optional: true
+columns:
+  - {name: forecast_origin, type: timestamp, required: true}
+  - {name: date_day,        type: timestamp, required: true}
+  - {name: category,        type: string,    required: true, allowed: [Beauty, Electronics, Fashion, Grocery, Home, Sports]}
+  - {name: horizon_days,    type: integer,   required: true, min: 1, max: 30}
+  - {name: predicted_units, type: double,    required: true, min: 0}
+  - {name: predicted_p10,   type: double,    required: true, min: 0}
+  - {name: predicted_p90,   type: double,    required: true, min: 0}
+  - {name: run_id,          type: string,    required: true}
+  - {name: predicted_at,    type: string,    required: true}

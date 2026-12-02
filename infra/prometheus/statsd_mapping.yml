@@ -2,7 +2,15 @@ mappings:
   - match: "airflow.dagrun.duration.success.*"
     name: "airflow_dagrun_duration_success"
     labels: {dag_id: "$1"}
+  - match: "airflow.dagrun.duration.failed.*"
+    name: "airflow_dagrun_duration_failed"
+    labels: {dag_id: "$1"}
   - match: "airflow.ti_failures"
     name: "airflow_ti_failures"
   - match: "airflow.ti_successes"
     name: "airflow_ti_successes"
+  # fin de tâche : airflow.ti.finish.<dag_id>.<task_id (peut contenir des points)>.<state>
+  - match: 'airflow\.ti\.finish\.([^.]+)\.(.+)\.([^.]+)$'
+    match_type: regex
+    name: "airflow_ti_finish"
+    labels: {dag_id: "$1", task_id: "$2", state: "$3"}

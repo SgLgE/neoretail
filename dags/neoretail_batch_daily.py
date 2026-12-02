@@ -93,7 +93,24 @@ def neoretail_batch_daily():
         trigger_rule="all_done",  # docs publiées même si la qualité échoue : utile pour investiguer
     )
 
-    bronze >> dbt_deps >> dbt_build >> quality >> publish >> publish_docs
+    @task(task_id="record_slo_metrics")
+    def record_slo_metrics(ds: str | None = None, dag_run=None) -> None:
+        """SLI fraîcheur (SLO 1) : horodatage du dernier run complet + date métier servie -> Pushgateway."""
+        from datetime import UTC
+        from datetime import datetime as dt
+
+        from neoretail.metrics import push
+
+        now = dt.now(UTC)
+        started = dag_run.start_date if dag_run and dag_run.start_date else now
+        push("neoretail_batch", {
+            "neoretail_batch_last_success_timestamp": now.timestamp(),
+            "neoretail_batch_served_ds_timestamp": dt.fromisoformat(ds).replace(tzinfo=UTC).timestamp(),
+            "neoretail_batch_duration_seconds": (now - started).total_seconds(),
+        }, help_text={"neoretail_batch_last_success_timestamp": "fin du dernier run batch réussi (SLO 1)"})
+
+    # SLI publiés seulement si Gold est validé ET publié (sinon l'alerte de fraîcheur finit par se déclencher)
+    bronze >> dbt_deps >> dbt_build >> quality >> publish >> [publish_docs, record_slo_metrics()]
 
 
 neoretail_batch_daily()

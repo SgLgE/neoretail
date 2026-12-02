@@ -122,6 +122,33 @@ def run_suite(context, datasource, asset_name: str, suite_name: str, exps: list,
     return vd.run(batch_parameters={"dataframe": df})
 
 
+def push_metrics(summary: dict) -> None:
+    """SLI qualité / complétude / fraîcheur -> Pushgateway (dashboard SLO + alertes Grafana). Jamais bloquant."""
+    try:
+        from neoretail.metrics import push
+    except ImportError:  # lib non installée (exécution isolée) : pas d'observabilité
+        return
+    ds_ts = datetime.combine(date.fromisoformat(summary["ds"]), datetime.min.time(), UTC).timestamp()
+    stale = [d["dataset"] for d in summary["datasets"] if d["freshness"] and not d["freshness"]["success"]]
+    push("neoretail_quality", {
+        "neoretail_quality_success": float(summary["success"]),
+        "neoretail_quality_blocking_failed_datasets": sum(not d["success"] for d in summary["datasets"]),
+        "neoretail_quality_warnings": summary["n_warnings"],
+        "neoretail_quality_gold_coverage": summary["gold_coverage"],
+        "neoretail_quality_stale_datasets": len(stale),
+        "neoretail_quality_last_run_timestamp": datetime.now(UTC).timestamp(),
+        "neoretail_quality_ds_timestamp": ds_ts,
+        "neoretail_completeness_ratio": [({"source": c["source"], "severity": c["severity"]}, c["ratio"])
+                                         for c in summary["completeness"]],
+        "neoretail_quality_dataset_success": [({"dataset": d["dataset"]}, float(d["success"]))
+                                              for d in summary["datasets"]],
+    }, help_text={
+        "neoretail_quality_success": "1 si toutes les règles bloquantes du jour traité passent (SLO 4)",
+        "neoretail_completeness_ratio": "1 - lignes en quarantaine / lignes sources (SLO 3)",
+        "neoretail_quality_stale_datasets": "tables Gold dont la fraîcheur est KO (SLO 1)",
+    })
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--ds", default=datetime.now(UTC).date().isoformat())
@@ -141,6 +168,12 @@ def main() -> int:
         with open(path, encoding="utf-8") as f:
             contract = yaml.safe_load(f)
         dataset = contract["dataset"]
+        schema, table = dataset.split(".")
+        exists = con.execute("select count(*) from information_schema.tables where table_schema = ? "
+                             "and table_name = ?", [schema, table]).fetchone()[0]
+        if not exists and contract.get("optional"):  # ex. forecast_demand avant le 1er run ML
+            print(f"[-- ] {dataset:<26} table absente (contrat optionnel) : ignorée")
+            continue
         df = con.execute(f"select * from {dataset}").df()
         asset_name = dataset.replace(".", "__")
 
@@ -198,6 +231,7 @@ def main() -> int:
           f" ; {summary['n_warnings']} alerte(s) warn")
 
     context.build_data_docs()
+    push_metrics(summary)
     os.makedirs(os.path.join(HERE, "reports"), exist_ok=True)
     with open(os.path.join(HERE, "reports", f"quality_{args.ds}.json"), "w") as f:
         json.dump(summary, f, indent=2, default=str)

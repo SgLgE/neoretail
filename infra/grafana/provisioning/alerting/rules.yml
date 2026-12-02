@@ -1,0 +1,522 @@
+# Règles d'alerte Grafana = SLO de docs/slo.md (label slo). Notifications -> contact point neoretail-astreinte (webhook alert-sink).
+# Format provisioning Grafana 11.
+apiVersion: 1
+groups:
+- orgId: 1
+  name: slo-streaming
+  folder: NeoRetail
+  interval: 30s
+  rules:
+  - uid: nr-consumer-down
+    title: ClickstreamConsumerDown
+    condition: C
+    for: 1m
+    noDataState: Alerting
+    execErrState: Error
+    isPaused: false
+    labels:
+      severity: critical
+      slo: '5'
+    annotations:
+      summary: 'Consumer clickstream arrêté : plus rien n''arrive en Bronze'
+      description: 'Prometheus ne scrape plus consumer:8000. Les messages s''accumulent dans Kafka (lag) : aucune perte, reprise
+        depuis le dernier offset commité au redémarrage.'
+      runbook_url: http://localhost:8082/project/incident_runbook.md
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: up{job="clickstream-consumer"}
+        instant: true
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: lt
+            params:
+            - 1
+  - uid: nr-streaming-latency
+    title: ClickstreamLatencyHigh
+    condition: C
+    for: 2m
+    noDataState: OK
+    execErrState: Error
+    isPaused: false
+    labels:
+      severity: warning
+      slo: '2'
+    annotations:
+      summary: Latence clickstream -> Bronze > 60 s (SLO 2)
+      description: Latence max des micro-batchs sur 5 min au-dessus de l'objectif p95 de 60 s.
+      runbook_url: http://localhost:8082/project/incident_runbook.md
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: max_over_time(clickstream_end_to_end_latency_seconds[5m])
+        instant: true
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 60
+  - uid: nr-consumer-lag
+    title: ClickstreamConsumerLagHigh
+    condition: C
+    for: 3m
+    noDataState: OK
+    execErrState: Error
+    isPaused: false
+    labels:
+      severity: warning
+      slo: '2'
+    annotations:
+      summary: Lag du consumer > 5 000 messages
+      description: Le consumer ne suit plus le débit du topic (ou vient de redémarrer).
+      runbook_url: http://localhost:8082/project/incident_runbook.md
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: clickstream_consumer_lag
+        instant: true
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 5000
+  - uid: nr-dlq-ratio
+    title: ClickstreamDLQRatioHigh
+    condition: C
+    for: 2m
+    noDataState: OK
+    execErrState: Error
+    isPaused: false
+    labels:
+      severity: warning
+      slo: '6'
+    annotations:
+      summary: Plus de 2 % des messages en DLQ sur 10 min (SLO 6)
+      description: 'Messages invalides (JSON cassé, champ manquant, type inconnu) : vérifier le producteur / le schéma.'
+      runbook_url: http://localhost:8082/project/incident_runbook.md
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: increase(clickstream_dlq_total[10m]) / clamp_min(increase(clickstream_messages_total[10m]) + increase(clickstream_dlq_total[10m]),
+          1)
+        instant: true
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.02
+  - uid: nr-write-errors
+    title: ClickstreamDeltaWriteErrors
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    isPaused: false
+    labels:
+      severity: critical
+      slo: '2'
+    annotations:
+      summary: Erreurs d'écriture Delta (Bronze clickstream)
+      description: 'Écriture MinIO/Delta en échec : offsets non commités, le batch sera rejoué (at-least-once).'
+      runbook_url: http://localhost:8082/project/incident_runbook.md
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: increase(clickstream_write_errors_total[5m])
+        instant: true
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+- orgId: 1
+  name: slo-batch-qualite-ml
+  folder: NeoRetail
+  interval: 1m
+  rules:
+  - uid: nr-task-failed
+    title: AirflowTaskFailed
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    isPaused: false
+    labels:
+      severity: critical
+      slo: '1'
+    annotations:
+      summary: Tâche Airflow en échec définitif (retries épuisés)
+      description: Voir les logs de la tâche dans Airflow (:8080).
+      runbook_url: http://localhost:8082/project/incident_runbook.md
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum by (dag_id, task_id) (increase(airflow_ti_finish{state="failed"}[30m]))
+        instant: true
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+  - uid: nr-task-retry
+    title: AirflowTaskRetrying
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    isPaused: false
+    labels:
+      severity: warning
+      slo: '1'
+    annotations:
+      summary: Tâche Airflow en échec, nouvelle tentative programmée
+      description: 'Retry avec backoff exponentiel : risque pour la fraîcheur (SLO 1) si l''échec persiste.'
+      runbook_url: http://localhost:8082/project/incident_runbook.md
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum by (dag_id, task_id) (increase(airflow_ti_finish{state="up_for_retry"}[30m]))
+        instant: true
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+  - uid: nr-quality-blocking
+    title: QualityBlockingRulesFailed
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    isPaused: false
+    labels:
+      severity: critical
+      slo: '4'
+    annotations:
+      summary: 'Règles qualité bloquantes KO : Gold du jour non publié'
+      description: Voir quality/reports/quality_<ds>.json et les data docs (:8082/quality/).
+      runbook_url: http://localhost:8082/project/incident_runbook.md
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: neoretail_quality_success
+        instant: true
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: lt
+            params:
+            - 1
+  - uid: nr-completeness
+    title: CompletenessBelowTarget
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    isPaused: false
+    labels:
+      severity: critical
+      slo: '3'
+    annotations:
+      summary: Complétude < 99 % (trop de lignes en quarantaine)
+      description: 'Voir silver.dq_quarantine (motifs) : source corrompue ou référentiel manquant.'
+      runbook_url: http://localhost:8082/project/incident_runbook.md
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: neoretail_completeness_ratio{severity="error"}
+        instant: true
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: lt
+            params:
+            - 0.99
+  - uid: nr-gold-stale
+    title: GoldDataStale
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    isPaused: false
+    labels:
+      severity: critical
+      slo: '1'
+    annotations:
+      summary: Gold non rafraîchi depuis plus de 26 h (SLO 1)
+      description: Aucun run batch complet (qualité OK + publication) depuis plus de 26 h.
+      runbook_url: http://localhost:8082/project/incident_runbook.md
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: slo:gold_freshness:hours
+        instant: true
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 26
+  - uid: nr-forecast-not-promoted
+    title: ForecastModelNotPromoted
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    isPaused: false
+    labels:
+      severity: warning
+      slo: ml
+    annotations:
+      summary: Dernier modèle de forecast refusé par le gate (MAPE)
+      description: Le modèle servi reste la version précédente du registry. Voir MLflow (:5050).
+      runbook_url: http://localhost:8082/project/incident_runbook.md
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: neoretail_forecast_promoted
+        instant: true
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: lt
+            params:
+            - 1
