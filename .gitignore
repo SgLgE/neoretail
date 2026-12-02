@@ -17,3 +17,6 @@ logs/
 dbt/.user.yml
 .DS_Store
 /reports/
+
+# Configuration locale de l’éditeur
+.vscode/
