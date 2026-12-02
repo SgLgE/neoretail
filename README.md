@@ -49,7 +49,7 @@ reprend là où il s'était arrêté après un `make down` / `make up`. `make e2
 | Metabase | http://localhost:3000 | à créer au 1er lancement |
 | Grafana | http://localhost:3001 | admin / voir `.env` |
 | Prometheus | http://localhost:9090 | — |
-| dbt docs + lineage | http://localhost:8081 | après `make dbt-docs` |
+| Docs publiées (dbt docs + lineage, data docs GE, dictionnaire) | http://localhost:8082 | régénérées à chaque run du DAG, ou `make docs` |
 | Métriques consumer | http://localhost:8000/metrics | — |
 
 `make help` liste toutes les commandes.

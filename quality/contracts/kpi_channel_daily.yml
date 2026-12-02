@@ -3,6 +3,9 @@ dataset: gold.kpi_channel_daily
 owner: equipe-data@neoretail.local
 description: KPIs par jour et par canal (CA, marge, panier moyen, retours).
 consumers: [bi.dashboard_ventes]
+sla:
+  freshness_column: date_day   # SLO fraîcheur : données du jour traité (ds) présentes
+  freshness_days: 0
 columns:
   - {name: date_day,       type: date,    required: true}
   - {name: channel,        type: string,  required: true, allowed: [store, web, mobile, marketplace]}

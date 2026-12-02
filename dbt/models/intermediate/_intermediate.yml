@@ -3,6 +3,7 @@ version: 2
 # dq_quarantine) ; colonnes is_* = anomalies "warn" (défauts connus de la source, conservés en Gold).
 models:
   - name: int_pos_sales_checked
+    description: "Ventes magasin + coût produit + règles bloquantes (dq_issue)."
     columns:
       - name: sale_id
         data_tests: [unique, not_null]
@@ -12,6 +13,7 @@ models:
               arguments:
                 values: [invalid_date, unknown_product, unknown_store, unknown_customer, invalid_quantity, missing_amount]
   - name: int_order_lines
+    description: "Lignes de commande + en-tête + coût produit + règles bloquantes (dq_issue)."
     columns:
       - name: order_item_id
         data_tests: [unique, not_null]
@@ -21,6 +23,7 @@ models:
               arguments:
                 values: [unknown_order, unknown_product, unknown_customer, invalid_quantity, missing_amount]
   - name: int_orders
+    description: "Commandes avec agrégat de leurs lignes valides ; has_no_lines = défaut connu (warn)."
     columns:
       - name: order_id
         data_tests: [unique, not_null]

@@ -1,118 +1,287 @@
 version: 2
+# Gold : schéma en étoile + semantic layer. Les descriptions ci-dessous sont la SOURCE UNIQUE du dictionnaire de
+# données : dbt docs (catalogue + lineage), commentaires DuckDB (persist_docs) et docs/data_dictionary.md
+# (généré par scripts/gen_data_dictionary.py). Montants en euros (EUR), TTC non applicable (montants nets HT).
 
 models:
+  # ---------------------------------------------------------------- Dimensions
   - name: dim_date
+    description: "Calendrier (Type 0). Grain : 1 jour, 2025-01-01 → 2027-12-31. Hiérarchie jour → semaine → mois → trimestre → année."
     columns:
       - name: date_key
+        description: Clé date AAAAMMJJ (entier), clé étrangère des faits.
         data_tests: [unique, not_null]
+      - {name: date_day, description: Date du jour.}
+      - {name: day_of_week, description: "Jour ISO de la semaine (1 = lundi … 7 = dimanche)."}
+      - {name: day_name, description: Nom du jour (anglais).}
+      - {name: is_weekend, description: Samedi ou dimanche.}
+      - {name: iso_week, description: Numéro de semaine ISO.}
+      - {name: month, description: Mois (1-12).}
+      - {name: year_month, description: Mois au format AAAA-MM.}
+      - {name: quarter, description: Trimestre (1-4).}
+      - {name: year, description: Année.}
+
   - name: dim_customer
-    description: Dimension client pseudonymisée (SCD1). Membre UNKNOWN pour les ventes magasin anonymes.
+    description: "Client pseudonymisé (SCD1, dernier snapshot). Grain : 1 client + membre UNKNOWN pour les ventes magasin anonymes. Aucune donnée directement identifiante."
     columns:
       - name: customer_key
+        description: Clé de substitution = md5(customer_id_hash).
         data_tests: [unique, not_null]
+      - {name: customer_id_hash, description: "Identifiant client pseudonymisé (HMAC-SHA256 salé, dès Bronze) ; 'UNKNOWN' pour le membre inconnu. PII pseudonymisée."}
+      - {name: region, description: "Région du client. NULL pour ~100 clients (défaut voulu du pack, règle warn)."}
+      - {name: segment, description: "Segment marketing : Standard, Premium, Etudiant, Entreprise (Inconnu pour UNKNOWN)."}
+      - {name: signup_date, description: Date d'inscription.}
+      - {name: consent_marketing, description: Consentement aux communications marketing (base légale RGPD).}
+      - {name: is_active, description: Client actif dans le référentiel.}
+
   - name: dim_product
-    description: Dimension produit (hiérarchie produit -> sous-catégorie -> catégorie).
+    description: "Produit (SCD1, version courante). Grain : 1 produit. Hiérarchie produit → sous-catégorie → catégorie."
     columns:
       - name: product_key
+        description: Clé de substitution = md5(product_id).
         data_tests: [unique, not_null]
+      - {name: product_id, description: "Identifiant produit (P + 7 chiffres)."}
+      - {name: sku, description: Référence article (SKU).}
+      - {name: brand, description: Marque.}
+      - {name: subcategory, description: "Sous-catégorie (A à D)."}
+      - {name: category, description: "Catégorie : Beauty, Electronics, Fashion, Grocery, Home, Sports."}
+      - {name: list_price, description: Prix catalogue (EUR).}
+      - {name: unit_cost, description: Coût de revient unitaire (EUR), base de la marge.}
+      - {name: vat_rate, description: Taux de TVA (ex. 0.2).}
+      - {name: is_active, description: Produit actif au catalogue.}
+
   - name: dim_store
+    description: "Magasin (SCD1). Grain : 1 magasin."
     columns:
       - name: store_key
+        description: Clé de substitution = md5(store_id).
         data_tests: [unique, not_null]
+      - {name: store_id, description: "Identifiant magasin (S + 4 chiffres)."}
+      - {name: city, description: Ville.}
+      - {name: format, description: "Format : hyper, super, proximity, outlet."}
+      - {name: is_active, description: Magasin ouvert.}
+
   - name: dim_channel
-    description: Canaux de vente (magasin, web, mobile, marketplace).
+    description: "Canal de vente (Type 0, statique). Grain : 1 canal."
     columns:
       - name: channel_key
+        description: Clé de substitution = md5(channel).
         data_tests: [unique, not_null]
+      - {name: channel, description: "Code canal : store, web, mobile, marketplace."}
+      - {name: channel_label, description: Libellé affiché dans la BI.}
+      - {name: channel_group, description: "physique (magasin) ou digital (web, mobile, marketplace)."}
+      - {name: is_own_channel, description: Canal propre à l'enseigne (faux pour la marketplace).}
 
+  # ---------------------------------------------------------------- Faits
   - name: fct_sales
-    description: "Grain : ligne de vente magasin. Mesures : quantity, net_amount, margin_amount."
+    description: "Ventes magasin (POS). Grain : 1 ligne de vente (sale_id). Lignes en quarantaine exclues. Pas de ticket ni de moyen de paiement dans le pack."
     columns:
       - name: sale_id
+        description: Identifiant de la ligne de vente.
         data_tests: [unique, not_null]
       - name: date_key
+        description: Jour de la vente → dim_date.
         data_tests: &fk_date
           - not_null
           - relationships:
               arguments: {to: ref('dim_date'), field: date_key}
       - name: product_key
+        description: Produit vendu → dim_product.
         data_tests: &fk_product
           - relationships:
               arguments: {to: ref('dim_product'), field: product_key}
       - name: store_key
+        description: Magasin → dim_store.
         data_tests:
           - relationships:
               arguments: {to: ref('dim_store'), field: store_key}
       - name: customer_key
+        description: Client → dim_customer (membre UNKNOWN si vente anonyme, ~28 %).
         data_tests: &fk_customer
           - relationships:
               arguments: {to: ref('dim_customer'), field: customer_key}
       - name: channel_key
+        description: Canal (toujours 'store') → dim_channel.
         data_tests: &fk_channel
           - relationships:
               arguments: {to: ref('dim_channel'), field: channel_key}
+      - {name: sold_at, description: Horodatage de la vente.}
       - name: quantity
+        description: Quantité vendue.
         data_tests: [not_null]
+      - {name: unit_price, description: Prix unitaire affiché (EUR, arrondi au centime).}
+      - {name: discount_rate, description: Taux de remise (0 à 0.2).}
+      - {name: gross_amount, description: "Montant brut = quantity × unit_price (EUR)."}
+      - {name: discount_amount, description: "Remise = gross_amount − net_amount (EUR)."}
+      - {name: net_amount, description: "Montant net de la source (EUR) ; écart ≤ 0,05 € avec qty × prix × (1 − remise)."}
+      - {name: cost_amount, description: "Coût = quantity × unit_cost (EUR)."}
+      - {name: margin_amount, description: "Marge = net_amount − cost_amount (EUR), négative sur ~0,8 % des lignes."}
+
   - name: fct_order_lines
-    description: "Grain : ligne de commande en ligne (annulées incluses, is_cancelled)."
+    description: "Lignes de commandes en ligne (web, mobile, marketplace). Grain : 1 ligne de commande (order_item_id). Commandes annulées incluses (is_cancelled)."
     columns:
       - name: order_item_id
+        description: Identifiant de la ligne de commande.
         data_tests: [unique, not_null]
-      - name: date_key
-        data_tests: *fk_date
-      - name: product_key
-        data_tests: *fk_product
-      - name: customer_key
-        data_tests: *fk_customer
-      - name: channel_key
-        data_tests: *fk_channel
       - name: order_id
+        description: Commande → fct_orders.
         data_tests:
           - relationships:
               arguments: {to: ref('fct_orders'), field: order_id}
-  - name: fct_orders
-    description: "Grain : commande en ligne. has_no_lines = défaut connu du pack (warn)."
-    columns:
-      - name: order_id
-        data_tests: [unique, not_null]
       - name: date_key
+        description: Jour de la commande → dim_date.
         data_tests: *fk_date
+      - name: product_key
+        description: Produit → dim_product.
+        data_tests: *fk_product
       - name: customer_key
+        description: Client → dim_customer.
         data_tests: *fk_customer
       - name: channel_key
+        description: Canal → dim_channel.
         data_tests: *fk_channel
+      - {name: channel, description: "Canal de la commande (web, mobile, marketplace), dénormalisé."}
+      - {name: status, description: "Statut de la commande : paid, shipped, delivered, cancelled."}
+      - {name: is_cancelled, description: Commande annulée (exclue du CA dans les KPI).}
+      - {name: payment_method, description: "Moyen de paiement : card, wallet, transfer, gift_card."}
+      - {name: promo_code, description: Code promo utilisé (NULL si aucun).}
+      - {name: order_ts, description: Horodatage de la commande.}
+      - {name: quantity, description: Quantité commandée.}
+      - {name: unit_price, description: Prix unitaire (EUR).}
+      - {name: discount_rate, description: Taux de remise.}
+      - {name: gross_amount, description: "quantity × unit_price (EUR)."}
+      - {name: discount_amount, description: "gross_amount − net_amount (EUR)."}
+      - {name: net_amount, description: Montant net de la ligne (EUR, source).}
+      - {name: cost_amount, description: "quantity × unit_cost (EUR)."}
+      - {name: margin_amount, description: "net_amount − cost_amount (EUR)."}
+
+  - name: fct_orders
+    description: "Commandes en ligne. Grain : 1 commande (order_id). Base du panier moyen. has_no_lines = défaut connu du pack (warn)."
+    columns:
+      - name: order_id
+        description: Identifiant de commande (O + 10 chiffres).
+        data_tests: [unique, not_null]
+      - name: date_key
+        description: Jour de la commande → dim_date.
+        data_tests: *fk_date
+      - name: customer_key
+        description: Client → dim_customer.
+        data_tests: *fk_customer
+      - name: channel_key
+        description: Canal → dim_channel.
+        data_tests: *fk_channel
+      - {name: channel, description: "Canal (web, mobile, marketplace)."}
+      - {name: status, description: "Statut : paid, shipped, delivered, cancelled."}
+      - {name: is_cancelled, description: Commande annulée.}
+      - {name: payment_method, description: Moyen de paiement.}
+      - {name: promo_code, description: Code promo (NULL si aucun).}
+      - {name: order_ts, description: Horodatage de la commande.}
+      - {name: n_lines, description: Nombre de lignes valides.}
+      - {name: has_no_lines, description: "Commande sans aucune ligne (13,5 % du pack, dont des 'delivered') : montant nul, exclue du panier moyen. WARN."}
+      - {name: units, description: Unités commandées.}
+      - {name: gross_amount, description: Montant brut (EUR).}
+      - {name: net_amount, description: Montant net (EUR), 0 si sans lignes.}
+      - {name: cost_amount, description: Coût (EUR).}
+      - {name: margin_amount, description: Marge (EUR).}
+
   - name: fct_returns
-    description: "Grain : retour. Défauts connus signalés : is_product_not_in_order, is_return_before_order."
+    description: "Retours de commandes en ligne. Grain : 1 retour (return_id). Anomalies bloquantes en quarantaine ; défauts connus conservés et signalés (ADR 0005)."
     columns:
       - name: return_id
+        description: Identifiant du retour.
         data_tests: [unique, not_null]
-      - name: date_key
-        data_tests: *fk_date
-      - name: product_key
-        data_tests: *fk_product
-      - name: customer_key
-        data_tests: *fk_customer
-      - name: channel_key
-        data_tests: *fk_channel
       - name: order_id
+        description: Commande retournée → fct_orders.
         data_tests:
           - relationships:
               arguments: {to: ref('fct_orders'), field: order_id}
+      - name: date_key
+        description: Jour du retour → dim_date.
+        data_tests: *fk_date
+      - {name: order_date_key, description: Jour de la commande d'origine (AAAAMMJJ).}
+      - name: product_key
+        description: Produit retourné → dim_product.
+        data_tests: *fk_product
+      - name: customer_key
+        description: Client de la commande → dim_customer.
+        data_tests: *fk_customer
+      - name: channel_key
+        description: Canal de la commande → dim_channel.
+        data_tests: *fk_channel
+      - {name: channel, description: Canal de la commande.}
+      - {name: reason, description: "Motif : damaged, late, not_as_expected, other, size_issue, wrong_item."}
+      - {name: return_ts, description: Horodatage du retour.}
+      - {name: return_qty, description: Quantité retournée (1-3).}
+      - {name: return_amount, description: Montant remboursé (EUR).}
+      - {name: is_product_not_in_order, description: "Produit retourné absent de la commande (99,99 % du pack). WARN, défaut connu."}
+      - {name: is_return_before_order, description: "Retour daté avant la commande (~50 % du pack). WARN, défaut connu."}
+
   - name: fct_web_funnel_daily
-    description: "Grain : jour x appareil x source de trafic. Entonnoir de conversion web."
+    description: "Entonnoir de conversion web. Grain : jour × appareil × source de trafic. Compteurs additifs (sauf n_visitors). Remplace un grain session : les sessions du pack sont incohérentes."
     columns:
       - name: funnel_key
+        description: Clé technique = md5(jour|appareil|source).
         data_tests: [unique, not_null]
       - name: date_key
+        description: Jour des événements → dim_date.
         data_tests: *fk_date
+      - {name: event_date, description: Jour des événements.}
+      - {name: device, description: "Appareil : mobile, desktop, tablet."}
+      - {name: traffic_source, description: "Source d'acquisition : direct, seo, ads, social, email."}
+      - {name: n_events, description: Nombre d'événements.}
+      - {name: n_visitors, description: Clients distincts (NON additif entre lignes).}
+      - {name: n_page_views, description: Événements page_view.}
+      - {name: n_searches, description: Événements search.}
+      - {name: n_product_views, description: Événements product_view.}
+      - {name: n_add_to_cart, description: Événements add_to_cart.}
+      - {name: n_checkouts, description: Événements checkout.}
+      - {name: n_purchases, description: Événements purchase.}
+      - {name: avg_latency_ms, description: Latence moyenne de page côté client (ms).}
 
+  # ---------------------------------------------------------------- Semantic layer
   - name: kpi_channel_daily
-    description: KPIs par jour et par canal (CA, marge, panier moyen, retours).
+    description: "KPIs par jour et par canal, prêts pour Metabase. Grain : jour × canal. CA hors commandes annulées et sans lignes."
     data_tests:
       - unique_combination:
           arguments: {columns: [date_key, channel]}
+    columns:
+      - {name: date_day, description: Jour.}
+      - {name: date_key, description: Clé date AAAAMMJJ.}
+      - {name: channel_key, description: Clé canal → dim_channel.}
+      - {name: channel, description: "Canal : store, web, mobile, marketplace."}
+      - {name: channel_group, description: physique ou digital.}
+      - {name: revenue, description: CA net (EUR).}
+      - {name: margin, description: Marge (EUR).}
+      - {name: margin_rate, description: "Taux de marge = margin / revenue."}
+      - {name: units_sold, description: Unités vendues.}
+      - {name: n_transactions, description: "Transactions : lignes de vente en magasin (pas de ticket), commandes en ligne."}
+      - {name: avg_basket, description: "Panier moyen = revenue / n_transactions (EUR)."}
+      - {name: n_returns, description: Retours du jour rattachés au canal de la commande.}
+      - {name: returns_amount, description: Montant remboursé (EUR).}
+      - {name: return_rate, description: "Taux de retour = returns_amount / revenue (NULL en magasin : pas de retours magasin dans le pack)."}
+
   - name: kpi_daily
-    description: KPIs quotidiens (CA par canal, marge, panier moyen en ligne, taux de retour, conversion web).
+    description: "KPIs quotidiens du dashboard de direction. Grain : 1 jour."
     columns:
       - name: date_day
+        description: Jour.
         data_tests: [unique, not_null]
+      - {name: date_key, description: Clé date AAAAMMJJ.}
+      - {name: revenue, description: CA net total (EUR).}
+      - {name: revenue_store, description: CA magasin (EUR).}
+      - {name: revenue_web, description: CA site web (EUR).}
+      - {name: revenue_mobile, description: CA application mobile (EUR).}
+      - {name: revenue_marketplace, description: CA marketplace (EUR).}
+      - {name: revenue_online, description: "CA en ligne = web + mobile + marketplace (EUR)."}
+      - {name: margin, description: Marge totale (EUR).}
+      - {name: margin_rate, description: "Taux de marge (peut être < 0 un jour de très faible activité)."}
+      - {name: units_sold, description: Unités vendues.}
+      - {name: n_store_sales, description: Lignes de vente magasin.}
+      - {name: n_online_orders, description: Commandes en ligne (non annulées, avec lignes).}
+      - {name: avg_basket_online, description: "Panier moyen en ligne = revenue_online / n_online_orders (EUR)."}
+      - {name: n_returns, description: Nombre de retours.}
+      - {name: returns_amount, description: Montant remboursé (EUR).}
+      - {name: return_rate, description: "Taux de retour = returns_amount / revenue_online."}
+      - {name: web_product_views, description: Vues produit (clickstream).}
+      - {name: web_purchases, description: Achats (clickstream).}
+      - {name: conversion_rate, description: "Conversion web = web_purchases / web_product_views (événements, pas sessions)."}

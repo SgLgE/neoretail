@@ -3,6 +3,9 @@ dataset: gold.fct_returns
 owner: equipe-data@neoretail.local
 description: "Retours. Grain : 1 retour. Anomalies bloquantes exclues (quarantaine), défauts connus signalés."
 consumers: [bi.dashboard_ventes]
+sla:
+  freshness_column: return_ts   # SLO fraîcheur : données du jour traité (ds) présentes
+  freshness_days: 0
 columns:
   - {name: return_id,     type: string,  required: true, unique: true}
   - {name: order_id,      type: string,  required: true}
@@ -12,3 +15,7 @@ columns:
   - {name: return_amount, type: decimal, required: true, min: 0}
   - {name: reason,        type: string,  required: true,
      allowed: [damaged, late, not_as_expected, other, size_issue, wrong_item]}
+  # WARN — défauts connus de la source (ADR 0005), conservés en Gold et signalés. Cible métier : >= 95 % conformes.
+  # Pack actuel : 99,99 % de produits absents de la commande, ~50 % de retours datés avant la commande.
+  - {name: is_product_not_in_order, type: boolean, required: true, allowed: [false], mostly: 0.95, severity: warn}
+  - {name: is_return_before_order,  type: boolean, required: true, allowed: [false], mostly: 0.95, severity: warn}

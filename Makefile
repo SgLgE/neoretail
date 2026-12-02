@@ -10,7 +10,7 @@ START ?= 2026-08-25
 END ?= 2026-08-31
 
 .DEFAULT_GOAL := help
-.PHONY: help env pack pack-sample load-history e2e-check up down restart ps logs clean backfill dbt-docs quality train predict test lint
+.PHONY: help env pack pack-sample load-history e2e-check docs dictionary up down restart ps logs clean backfill quality train predict test lint
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n",$$1,$$2}'
@@ -59,11 +59,16 @@ e2e-check: ## Vérifie la plateforme couche par couche (Bronze, Gold, qualité, 
 	@echo "--- Streaming : progression du rejeu"
 	@$(COMPOSE) logs --tail 3 producer
 
-dbt-docs: ## Génère la doc dbt + lineage et la sert sur :8081
-	$(AF) bash -c "cd /opt/airflow/dbt && dbt docs generate && dbt docs serve --port 8081 --host 0.0.0.0"
+docs: ## Régénère dbt docs + data docs GE ; portail sur http://localhost:8082
+	$(AF) bash -c "cd /opt/airflow/dbt && dbt docs generate"
+	$(AF) bash -c "cd /opt/airflow/quality && python run_checks.py --ds $(END)"
+	@echo "Docs publiées : http://localhost:8082 (dbt : /dbt/ , qualité : /quality/)"
 
-quality: ## Lance les contrôles Great Expectations (data docs dans quality/gx/)
-	$(AF) bash -c "cd /opt/airflow/quality && python run_checks.py"
+dictionary: ## Régénère docs/data_dictionary.md (descriptions dbt + contrats + types du warehouse)
+	$(AF) bash -c "cd /opt/airflow/dbt && dbt parse >/dev/null && python /opt/airflow/scripts/gen_data_dictionary.py"
+
+quality: ## Contrôles Great Expectations sur le jour END (data docs dans quality/gx/, servies sur :8082)
+	$(AF) bash -c "cd /opt/airflow/quality && python run_checks.py --ds $(END)"
 
 train: ## Entraîne le modèle de forecast (MLflow)
 	$(AF) bash -c "cd /opt/airflow/ml && python train_forecast.py"

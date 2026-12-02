@@ -34,7 +34,13 @@ incident simulé + reprise) · post-mortem 1 page (3 risques + mitigations).
   customer/product/store/date/channel, `fct_sales` (magasin), `fct_order_lines`, `fct_orders`, `fct_returns`,
   `fct_web_funnel_daily`, `kpi_channel_daily`, `kpi_daily`. Macros `latest_snapshot`, `surrogate_key`, `date_key`.
   Profils `local` / `dev` / `prod`.
-- `quality/` : `contracts/*.yml` → `run_checks.py` génère les suites Great Expectations 1.x + data docs.
+- `quality/` : `contracts/*.yml` → `run_checks.py` génère 2 suites GE 1.x par table (bloquante `contract__*`,
+  warn `…__warn` avec `mostly`) + fraîcheur (`sla.freshness_column` ≥ ds) + complétude (`completeness.yml`,
+  1 − quarantaine/source) + PII interdites → data docs + `reports/quality_<ds>.json` (exit 1 si bloquant KO).
+- Docs publiées : service nginx `docs` sur :8082 (portail `infra/docs-portal/` : dbt docs + lineage, data docs GE,
+  dictionnaire, ADR), régénérées par la tâche `publish_docs` du DAG. `docs/data_dictionary.md` est GÉNÉRÉ
+  (`scripts/gen_data_dictionary.py` : descriptions dbt de `_marts.yml` + contrats + types) ; la CI vérifie qu'il est
+  à jour → toute modif de colonne Gold = mettre à jour `_marts.yml` puis régénérer.
 - `ml/` : `train_forecast.py` (HGB, MLflow, gate MAPE < 15 %), `predict_batch.py` → `gold.forecast_demand`.
 - `bi/publish_gold.py` : copie Gold DuckDB → Postgres `serving` (rôle lecture seule `bi_reader`) pour Metabase.
 - `docs/` : ADR 0001–0003, `slo.md`, `data_dictionary.md`, `architecture.md` (brouillon), `team_plan.md`.
@@ -43,7 +49,7 @@ incident simulé + reprise) · post-mortem 1 page (3 risques + mitigations).
 
 ## Commandes
 `make env` · `make pack` · `make up` · `make load-history` · `make ps` · `make down` (garde les volumes) · `make clean` (efface tout) ·
-`make backfill START=... END=...` (défaut 2026-08-25..31) · `make pack-sample` · `make train` · `make predict` · `make quality` · `make dbt-docs` ·
+`make backfill START=... END=...` (défaut 2026-08-25..31) · `make pack-sample` · `make train` · `make predict` · `make quality` · `make docs` (portail :8082) · `make dictionary` ·
 `make logs s=consumer` · `make e2e-check` · `make test` · `make lint`.
 UIs : Airflow :8080 (admin/admin) · MinIO :9001 · Redpanda :8088 · **MLflow :5050** · Metabase :3000 ·
 Grafana :3001 · Prometheus :9090 · métriques consumer :8000/metrics.
@@ -105,9 +111,11 @@ Workflow : après chaque étape, `make lint` + `make test`, puis commit, push si
   produits hors commande, 48 324 retours avant commande, 67 689 commandes sans lignes. CA 225 M€ (magasin 91 M€),
   panier en ligne ~319 €, taux de retour en ligne 3,3 %, conversion 25 %. CI rejouée en local : verte.
 
-- [ ] **C. Contrats/qualité** : `severity`/`mostly` dans run_checks.py, règles warn sur les anomalies (taux de
-  retours signalés, commandes sans lignes, region NULL), seuil de complétude via dq_quarantine, data docs,
-  `docs/data_dictionary.md` (encore sur l'ancien schéma).
+- [x] **C. Qualité** : règles warn (cible 95 %) sur les 3 défauts connus + region NULL + vraisemblance des KPI ;
+  fraîcheur bloquante ; complétude (pos/orders/items ≥ 99 % bloquant, retours ≥ 95 % warn) ; 4 tests unitaires ;
+  dictionnaire généré ; docs publiées sur :8082. Docker (pack complet) : 12/12 contrats bloquants OK, 3 warn
+  attendus (has_no_lines, is_product_not_in_order, is_return_before_order), complétude retours 96,99 %.
+  Incident démontrable : `run_checks.py --ds 2026-09-05` → FRAÎCHEUR KO, exit 1.
 - [x] **D. Rejeu clickstream** (fait avant C) : `streaming/replay_pack.py` remplace le simulateur (supprimé),
   consumer adapté, 5 tests streaming sans Kafka, `make e2e-check` (scripts/e2e_check.py). Validé dans Docker
   (voir État actuel). Correctif : `make backfill` inclut le jour END (DAG à 02:00 → borne `END`T23:59:59).

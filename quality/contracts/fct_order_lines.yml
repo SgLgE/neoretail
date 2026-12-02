@@ -4,7 +4,8 @@ owner: equipe-data@neoretail.local
 description: "Lignes de commandes en ligne. Grain : 1 ligne de commande (order_item_id)."
 consumers: [bi.dashboard_ventes, ml.demand_forecast]
 sla:
-  freshness_hours: 26
+  freshness_column: order_ts   # SLO fraîcheur : données du jour traité (ds) présentes
+  freshness_days: 0
 pii: false
 columns:
   - {name: order_item_id, type: integer, required: true, unique: true}

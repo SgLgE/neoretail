@@ -1,12 +1,19 @@
 """Contrôles qualité Great Expectations pilotés par les data contracts (quality/contracts/*.yml).
 
 Pour chaque contrat :
-  1. génère une suite GE (colonnes présentes, not null, unicité, domaines, bornes, regex, colonnes interdites)
-  2. valide la table correspondante dans le warehouse DuckDB
-  3. publie les Data Docs (quality/gx/uncommitted/data_docs/local_site/index.html)
-  4. écrit un résumé JSON (quality/reports/) : consommé par l'observabilité (taux de réussite, couverture Gold)
+  1. génère DEUX suites GE :
+       - contract__<table>        règles BLOQUANTES (severity: error, défaut) ;
+       - contract__<table>__warn  règles WARN (severity: warn) : défauts connus de la source, suivis avec un seuil
+                                  `mostly` (part minimale de lignes conformes), non bloquants (cf. ADR 0005) ;
+  2. valide la table correspondante dans le warehouse DuckDB ;
+  3. contrôle la FRAÎCHEUR (sla.freshness_column >= ds - sla.freshness_days) et les colonnes PII interdites.
+Puis, globalement :
+  4. COMPLÉTUDE (SLO 3, quality/completeness.yml) : part des lignes sources qui ne sont pas en quarantaine ;
+  5. publie les Data Docs (quality/gx/uncommitted/data_docs/local_site/index.html) ;
+  6. écrit un résumé JSON (quality/reports/quality_<ds>.json) : consommé par l'observabilité.
 
-Code retour ≠ 0 si un contrat est violé -> la tâche Airflow échoue et déclenche l'alerte.
+Code retour ≠ 0 si une règle BLOQUANTE est violée -> la tâche Airflow échoue et déclenche l'alerte.
+Les règles warn sont visibles (console, rapport, data docs) mais n'arrêtent pas le pipeline.
 
 Usage : python run_checks.py [--ds 2026-09-01] [--warehouse path.duckdb]
 """
@@ -17,7 +24,7 @@ import glob
 import json
 import os
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import duckdb
 import great_expectations as gx
@@ -25,24 +32,34 @@ import great_expectations.expectations as gxe
 import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+SEVERITIES = ("error", "warn")
 
 
-def expectations_from_contract(contract: dict) -> list:
+def expectations_from_contract(contract: dict, severity: str = "error") -> list:
+    """Expectations GE des colonnes du contrat ayant la sévérité demandée.
+
+    Une colonne peut apparaître plusieurs fois dans le contrat (ex. not null bloquant + domaine en warn).
+    `mostly` (0..1) s'applique aux règles ligne à ligne : part minimale de lignes conformes.
+    """
     exps: list = []
     for col in contract["columns"]:
+        if col.get("severity", "error") != severity:
+            continue
         name = col["name"]
-        exps.append(gxe.ExpectColumnToExist(column=name))
+        kw = {"mostly": col["mostly"]} if "mostly" in col else {}
+        if severity == "error":
+            exps.append(gxe.ExpectColumnToExist(column=name))
         if col.get("required"):
-            exps.append(gxe.ExpectColumnValuesToNotBeNull(column=name))
+            exps.append(gxe.ExpectColumnValuesToNotBeNull(column=name, **kw))
         if col.get("unique"):
-            exps.append(gxe.ExpectColumnValuesToBeUnique(column=name))
+            exps.append(gxe.ExpectColumnValuesToBeUnique(column=name, **kw))
         if "allowed" in col:
-            exps.append(gxe.ExpectColumnValuesToBeInSet(column=name, value_set=col["allowed"]))
+            exps.append(gxe.ExpectColumnValuesToBeInSet(column=name, value_set=col["allowed"], **kw))
         if "min" in col or "max" in col:
             exps.append(gxe.ExpectColumnValuesToBeBetween(column=name, min_value=col.get("min"),
-                                                          max_value=col.get("max")))
+                                                          max_value=col.get("max"), **kw))
         if "regex" in col:
-            exps.append(gxe.ExpectColumnValuesToMatchRegex(column=name, regex=col["regex"]))
+            exps.append(gxe.ExpectColumnValuesToMatchRegex(column=name, regex=col["regex"], **kw))
     return exps
 
 
@@ -51,11 +68,66 @@ def check_forbidden_columns(contract: dict, df_columns: list[str]) -> list[str]:
     return [c for c in contract.get("forbidden_columns", []) if c in df_columns]
 
 
+def check_freshness(contract: dict, df, ds: str) -> dict | None:
+    """SLO fraîcheur : la date la plus récente du dataset doit couvrir le jour traité (ds - tolérance)."""
+    sla = contract.get("sla") or {}
+    col = sla.get("freshness_column")
+    if not col:
+        return None
+    lag = int(sla.get("freshness_days", 0))
+    expected = date.fromisoformat(ds) - timedelta(days=lag)
+    latest = df[col].max() if len(df) else None
+    latest = latest.date() if hasattr(latest, "date") and callable(latest.date) else latest
+    ok = latest is not None and latest >= expected
+    return {"column": col, "latest": str(latest), "expected_at_least": str(expected), "success": bool(ok)}
+
+
+def check_completeness(con, path: str) -> list[dict]:
+    """SLO complétude : 1 - lignes en quarantaine / lignes sources, par source (quality/completeness.yml)."""
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        cfg = yaml.safe_load(f)
+    quarantined = dict(con.execute("select source_table, count(*) from silver.dq_quarantine group by 1").fetchall())
+    out = []
+    for source, rule in cfg["sources"].items():
+        total = con.execute(f"select count(*) from {rule['total']}").fetchone()[0]
+        ratio = 1 - quarantined.get(source, 0) / total if total else 1.0
+        out.append({"source": source, "total": total, "quarantined": quarantined.get(source, 0),
+                    "ratio": round(ratio, 5), "min_ratio": rule["min_ratio"],
+                    "severity": rule.get("severity", "error"), "success": ratio >= rule["min_ratio"]})
+    return out
+
+
+def _failed(result) -> list[str]:
+    return [r.expectation_config.type + ":" + str(r.expectation_config.kwargs.get("column"))
+            for r in result.results if not r.success]
+
+
+def run_suite(context, datasource, asset_name: str, suite_name: str, exps: list, df):
+    """Crée / met à jour la suite et sa validation, l'exécute sur le DataFrame (stockée pour les data docs)."""
+    try:
+        asset = datasource.get_asset(asset_name)
+    except LookupError:
+        asset = datasource.add_dataframe_asset(name=asset_name)
+    try:
+        batch_def = asset.get_batch_definition("full")
+    except (KeyError, LookupError):
+        batch_def = asset.add_batch_definition_whole_dataframe("full")
+    suite = context.suites.add_or_update(gx.ExpectationSuite(name=suite_name))
+    for exp in exps:
+        suite.add_expectation(exp)
+    vd = context.validation_definitions.add_or_update(
+        gx.ValidationDefinition(name=f"validate__{suite_name}", data=batch_def, suite=suite))
+    return vd.run(batch_parameters={"dataframe": df})
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--ds", default=datetime.now(UTC).date().isoformat())
     ap.add_argument("--warehouse", default=os.getenv("DUCKDB_PATH", "/opt/lake/warehouse_dev.duckdb"))
     ap.add_argument("--contracts", default=os.path.join(HERE, "contracts"))
+    ap.add_argument("--completeness", default=os.path.join(HERE, "completeness.yml"))
     args = ap.parse_args()
 
     context = gx.get_context(mode="file", project_root_dir=HERE)
@@ -69,50 +141,61 @@ def main() -> int:
         with open(path, encoding="utf-8") as f:
             contract = yaml.safe_load(f)
         dataset = contract["dataset"]
-        df = con.sql(f"select * from {dataset}").df()
-
+        df = con.execute(f"select * from {dataset}").df()
         asset_name = dataset.replace(".", "__")
-        try:
-            asset = datasource.get_asset(asset_name)
-        except LookupError:
-            asset = datasource.add_dataframe_asset(name=asset_name)
-        try:
-            batch_def = asset.get_batch_definition("full")
-        except (KeyError, LookupError):
-            batch_def = asset.add_batch_definition_whole_dataframe("full")
 
-        suite = context.suites.add_or_update(gx.ExpectationSuite(name=f"contract__{asset_name}"))
-        for exp in expectations_from_contract(contract):
-            suite.add_expectation(exp)
-
-        vd = context.validation_definitions.add_or_update(
-            gx.ValidationDefinition(name=f"validate__{asset_name}", data=batch_def, suite=suite)
-        )
-        result = vd.run(batch_parameters={"dataframe": df})
+        res = run_suite(context, datasource, asset_name, f"contract__{asset_name}",
+                        expectations_from_contract(contract, "error"), df)
+        warn_exps = expectations_from_contract(contract, "warn")
+        warn_res = (run_suite(context, datasource, asset_name, f"contract__{asset_name}__warn", warn_exps, df)
+                    if warn_exps else None)
 
         forbidden = check_forbidden_columns(contract, list(df.columns))
-        stats = result.statistics
-        ok = bool(result.success) and not forbidden
+        freshness = check_freshness(contract, df, args.ds)
+        ok = bool(res.success) and not forbidden and (freshness is None or freshness["success"])
         all_ok &= ok
-        failed = [r.expectation_config.type + ":" + str(r.expectation_config.kwargs.get("column"))
-                  for r in result.results if not r.success]
+        stats = res.statistics
+        warnings = _failed(warn_res) if warn_res else []
         summary["datasets"].append({
             "dataset": dataset, "rows": len(df), "success": ok,
             "evaluated": stats["evaluated_expectations"], "passed": stats["successful_expectations"],
-            "success_percent": stats["success_percent"], "failed": failed, "forbidden_columns": forbidden,
+            "success_percent": stats["success_percent"], "failed": _failed(res), "forbidden_columns": forbidden,
+            "freshness": freshness,
+            "warn_evaluated": warn_res.statistics["evaluated_expectations"] if warn_res else 0,
+            "warnings": warnings,
         })
         status = "OK " if ok else "KO "
-        print(f"[{status}] {dataset:<24} {stats['successful_expectations']}/{stats['evaluated_expectations']}"
-              f" expectations {failed if failed else ''}{' PII: ' + str(forbidden) if forbidden else ''}")
+        extra = ""
+        if _failed(res):
+            extra += f" {_failed(res)}"
+        if forbidden:
+            extra += f" PII: {forbidden}"
+        if freshness and not freshness["success"]:
+            extra += f" FRAÎCHEUR: {freshness['latest']} < {freshness['expected_at_least']}"
+        if warnings:
+            extra += f" | warn: {warnings}"
+        print(f"[{status}] {dataset:<26} {stats['successful_expectations']}/{stats['evaluated_expectations']}"
+              f" bloquantes, {len(warn_exps) - len(warnings)}/{len(warn_exps)} warn{extra}")
+
+    # Complétude (SLO 3) : part des lignes sources arrivées en Gold
+    summary["completeness"] = check_completeness(con, args.completeness)
+    for c in summary["completeness"]:
+        tag = "OK " if c["success"] else ("KO " if c["severity"] == "error" else "WARN")
+        all_ok &= c["success"] or c["severity"] != "error"
+        print(f"[{tag}] complétude {c['source']:<12} {c['ratio']:.2%} (min {c['min_ratio']:.0%}, "
+              f"{c['quarantined']} en quarantaine / {c['total']})")
 
     # Couverture qualité des tables Gold (objectif barème : > 80 %)
-    gold_tables = {r[0] for r in con.sql(
+    gold_tables = {r[0] for r in con.execute(
         "select table_name from information_schema.tables where table_schema = 'gold'").fetchall()}
     covered = {d["dataset"].split(".")[1] for d in summary["datasets"]}
     summary["gold_coverage"] = round(len(covered & gold_tables) / max(len(gold_tables), 1), 3)
+    summary["n_warnings"] = sum(len(d["warnings"]) for d in summary["datasets"]) + sum(
+        1 for c in summary["completeness"] if not c["success"] and c["severity"] == "warn")
+    summary["success"] = all_ok
     n_cov = len(covered & gold_tables)
-    print(f"Couverture contrats sur Gold : {summary['gold_coverage']:.0%} ({n_cov}/{len(gold_tables)})")
-    print("  (les tests dbt couvrent aussi Gold : voir `dbt test`)")
+    print(f"Couverture contrats sur Gold : {summary['gold_coverage']:.0%} ({n_cov}/{len(gold_tables)})"
+          f" ; {summary['n_warnings']} alerte(s) warn")
 
     context.build_data_docs()
     os.makedirs(os.path.join(HERE, "reports"), exist_ok=True)

@@ -10,4 +10,6 @@ columns:
   - {name: segment,          type: string,  required: true, allowed: [Standard, Premium, Etudiant, Entreprise, Inconnu]}
   - {name: region,           type: string,  required: false,
      allowed: [IDF, Nord, Est, Ouest, Sud-Est, Sud-Ouest, Centre, International]}
+  # WARN : ~100 régions NULL voulues par le pack (0,1 %) ; alerte si plus de 0,5 %
+  - {name: region,           type: string,  required: true, mostly: 0.995, severity: warn}
 forbidden_columns: [customer_id, email, phone, email_pseudo, phone_pseudo, first_name, last_name, birth_date]

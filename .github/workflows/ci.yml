@@ -37,6 +37,13 @@ jobs:
         working-directory: dbt
         run: dbt build --profiles-dir .
 
+      - name: Dictionnaire de données à jour (généré depuis dbt + contrats)
+        run: python scripts/gen_data_dictionary.py --check
+
+      - name: dbt docs (catalogue + lineage)
+        working-directory: dbt
+        run: dbt docs generate --profiles-dir .
+
       - name: Qualité (Great Expectations + contracts)
         working-directory: quality
         run: python run_checks.py --ds 2026-08-31
@@ -46,7 +53,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: data-docs
-          path: quality/gx/uncommitted/data_docs/local_site/
+          path: |
+            quality/gx/uncommitted/data_docs/local_site/
+            dbt/target/index.html
+            dbt/target/manifest.json
+            dbt/target/catalog.json
 
   docker:
     runs-on: ubuntu-latest

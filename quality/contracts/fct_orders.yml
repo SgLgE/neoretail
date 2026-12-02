@@ -4,7 +4,8 @@ owner: equipe-data@neoretail.local
 description: "Commandes en ligne. Grain : 1 commande (order_id). has_no_lines = défaut connu du pack."
 consumers: [bi.dashboard_ventes]
 sla:
-  freshness_hours: 26
+  freshness_column: order_ts   # SLO fraîcheur : données du jour traité (ds) présentes
+  freshness_days: 0
 pii: false
 columns:
   - {name: order_id,       type: string,  required: true, unique: true, regex: "^O[0-9]{10}$"}
@@ -15,3 +16,5 @@ columns:
   - {name: payment_method, type: string,  required: true, allowed: [card, wallet, transfer, gift_card]}
   - {name: n_lines,        type: integer, required: true, min: 0}
   - {name: net_amount,     type: decimal, required: true, min: 0}
+  # WARN — défaut connu : 13,5 % de commandes sans aucune ligne (dont 55 517 "delivered"). Cible >= 95 %.
+  - {name: has_no_lines,   type: boolean, required: true, allowed: [false], mostly: 0.95, severity: warn}

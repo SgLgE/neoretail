@@ -1,0 +1,8 @@
+# SLO 3 — Complétude : part des lignes sources qui arrivent en Gold (= 1 - lignes en quarantaine / lignes sources).
+# Lu par run_checks.py ; la quarantaine est silver.dq_quarantine (règles bloquantes, cf. ADR 0005).
+sources:
+  pos_sales:   {total: silver.stg_pos_sales,   min_ratio: 0.99, severity: error}
+  orders:      {total: silver.stg_orders,      min_ratio: 0.99, severity: error}
+  order_items: {total: silver.stg_order_items, min_ratio: 0.99, severity: error}
+  # ~3 % des retours portent sur des commandes annulées (défaut connu du pack) : suivi en warn
+  returns:     {total: silver.stg_returns,     min_ratio: 0.95, severity: warn}

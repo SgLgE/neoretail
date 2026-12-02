@@ -3,6 +3,9 @@ dataset: gold.kpi_daily
 owner: equipe-data@neoretail.local
 description: KPIs quotidiens pour le dashboard de direction.
 consumers: [bi.dashboard_direction]
+sla:
+  freshness_column: date_day   # SLO fraîcheur : données du jour traité (ds) présentes
+  freshness_days: 0
 columns:
   - {name: date_day,          type: date,    required: true, unique: true}
   - {name: revenue,           type: decimal, required: true, min: 0}
@@ -13,3 +16,7 @@ columns:
   - {name: avg_basket_online, type: double,  required: false, min: 0}
   - {name: return_rate,       type: double,  required: false, min: 0}
   - {name: conversion_rate,   type: double,  required: false, min: 0, max: 1}
+  # WARN — garde-fous de vraisemblance des KPI (détection d'anomalie sur les sources) :
+  - {name: return_rate,       type: double,  min: 0, max: 0.2, severity: warn}       # retours > 20 % du CA en ligne
+  - {name: conversion_rate,   type: double,  min: 0.05, max: 0.6, severity: warn}   # conversion hors 5-60 %
+  - {name: margin_rate,       type: double,  min: 0.2, max: 0.6, mostly: 0.99, severity: warn}

@@ -11,10 +11,12 @@ models:
           - accepted_values:
               arguments: {values: [Standard, Premium, Etudiant, Entreprise]}
   - name: stg_products
+    description: "Produits typés, version courante du dernier snapshot (1 ligne par product_id)."
     columns:
       - name: product_id
         data_tests: [unique, not_null]
   - name: stg_stores
+    description: "Magasins typés (dernier snapshot)."
     columns:
       - name: store_id
         data_tests: [unique, not_null]
@@ -32,6 +34,7 @@ models:
           - accepted_values:
               arguments: {values: [paid, shipped, delivered, cancelled]}
   - name: stg_order_items
+    description: "Lignes de commande typées, 1 ligne par order_item_id ; net_amount repris de la source."
     columns:
       - name: order_item_id
         data_tests: [unique, not_null]
@@ -45,6 +48,7 @@ models:
       - name: store_id
         data_tests: [not_null]
   - name: stg_returns
+    description: "Retours typés, 1 ligne par return_id."
     columns:
       - name: return_id
         data_tests: [unique, not_null]
@@ -53,10 +57,12 @@ models:
           - accepted_values:
               arguments: {values: [damaged, late, not_as_expected, other, size_issue, wrong_item]}
   - name: stg_gl_entries
+    description: "Écritures comptables ERP typées (défaut connu : toutes datées du 2025-01-01)."
     columns:
       - name: entry_id
         data_tests: [unique, not_null]
   - name: stg_customer_updates
+    description: "CDC clients (U/D) typé ; base du futur SCD2 de dim_customer."
     columns:
       - name: op
         data_tests:

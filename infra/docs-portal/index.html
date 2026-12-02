@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>NeoRetail — documentation des données</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 52rem; margin: 3rem auto; padding: 0 1rem; color: #1f2933; }
+    h1 { font-size: 1.6rem; margin-bottom: .2rem; }
+    p.sub { color: #52606d; margin-top: 0; }
+    a.card { display: block; border: 1px solid #d9e2ec; border-radius: 8px; padding: 1rem 1.2rem; margin: 1rem 0;
+             text-decoration: none; color: inherit; }
+    a.card:hover { border-color: #2f80ed; background: #f5f9ff; }
+    a.card strong { color: #2f80ed; font-size: 1.05rem; }
+    a.card span { display: block; color: #52606d; margin-top: .3rem; }
+  </style>
+</head>
+<body>
+  <h1>NeoRetail — documentation des données</h1>
+  <p class="sub">Régénérée à chaque exécution du DAG <code>neoretail_batch_daily</code> (tâches <code>quality_checks</code> et <code>publish_docs</code>).</p>
+  <a class="card" href="/dbt/index.html"><strong>Catalogue et lineage (dbt docs)</strong>
+    <span>Modèles Bronze → Silver → Gold, descriptions des colonnes, tests, graphe de dépendances.</span></a>
+  <a class="card" href="/quality/index.html"><strong>Qualité des données (Great Expectations data docs)</strong>
+    <span>Résultats des contrats par table : suites bloquantes (<code>contract__…</code>) et warn (<code>…__warn</code>).</span></a>
+  <a class="card" href="/project/data_dictionary.md"><strong>Dictionnaire de données</strong>
+    <span>Sources, traitement RGPD, tables Silver et Gold, colonnes, règles (généré depuis dbt et les contrats).</span></a>
+  <a class="card" href="/project/adr/"><strong>Décisions d'architecture (ADR)</strong>
+    <span>Lakehouse, dbt-duckdb, streaming at-least-once, intégration du pack, politique quarantaine/warn.</span></a>
+</body>
+</html>

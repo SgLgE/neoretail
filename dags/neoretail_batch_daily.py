@@ -85,7 +85,15 @@ def neoretail_batch_daily():
         bash_command="python /opt/airflow/bi/publish_gold.py",
     )
 
-    bronze >> dbt_deps >> dbt_build >> quality >> publish
+    # Catalogue + lineage (dbt docs) régénérés à chaque run, servis avec les data docs GE (service `docs`, :8082).
+    # Après la publication : `dbt docs generate` ouvre le warehouse DuckDB en écriture (un seul écrivain).
+    publish_docs = BashOperator(
+        task_id="publish_docs",
+        bash_command=f"{DBT} docs generate --target {{{{ var.value.get('dbt_target', 'dev') }}}}",
+        trigger_rule="all_done",  # docs publiées même si la qualité échoue : utile pour investiguer
+    )
+
+    bronze >> dbt_deps >> dbt_build >> quality >> publish >> publish_docs
 
 
 neoretail_batch_daily()

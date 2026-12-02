@@ -32,7 +32,9 @@
   - (+) Chaque exclusion est traçable et rejouable : quand la source est corrigée, un rebuild réintègre les lignes.
   - (+) La complétude (SLO 3) se mesure avec `dq_quarantine`.
   - (−) Les retours en Gold restent partiellement incohérents. Le dashboard doit afficher la part des retours signalés,
-    et les contrats de qualité (étape C) suivent ces taux avec un seuil `mostly`.
+    Les contrats de qualité suivent ces taux avec des règles `severity: warn` et une cible `mostly` de 95 %
+    (`quality/contracts/fct_returns.yml`, `fct_orders.yml`) : visibles dans les data docs (suite `…__warn`) et dans
+    le rapport, sans bloquer le pipeline.
 - **Alternatives écartées :**
   - Tout mettre en quarantaine : le KPI taux de retour disparaît.
   - Corriger les données (par exemple réaffecter le produit retourné) : ce serait inventer de l'information.
