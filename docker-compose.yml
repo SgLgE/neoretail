@@ -16,7 +16,7 @@ x-airflow-common: &airflow-common
     AIRFLOW__METRICS__STATSD_HOST: statsd-exporter
     AIRFLOW__METRICS__STATSD_PORT: "9125"
     PYTHONPATH: /opt/airflow/src
-    RAW_DATA_DIR: /opt/airflow/data/raw
+    PACK_DIR: /opt/airflow/data/pack/neoretail_bigdata_pack
     S3_ENDPOINT: http://minio:9000
     S3_ENDPOINT_HOST: minio:9000
     DUCKDB_PATH: /opt/lake/warehouse_${DBT_TARGET:-dev}.duckdb

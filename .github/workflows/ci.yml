@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       LAKE_ROOT: ${{ github.workspace }}/.lake
-      RAW_DATA_DIR: ${{ github.workspace }}/data/raw
+      PACK_DIR: ${{ github.workspace }}/tests/fixtures/pack_sample
       DUCKDB_PATH: ${{ github.workspace }}/.lake/warehouse.duckdb
       DBT_TARGET: local
       PSEUDO_SALT: ci-salt
@@ -25,13 +25,11 @@ jobs:
       - name: Tests unitaires
         run: python -m pytest -q
 
-      - name: Pipeline de bout en bout (sans Docker) sur 45 jours
+      - name: Pipeline de bout en bout (sans Docker) sur l'échantillon du pack
         run: |
-          python scripts/generate_data.py --start 2026-01-01 --days 45 --tickets-per-day 200 --out data/raw
-          for d in $(python -c "import pandas as pd;print(' '.join(str(x.date()) for x in pd.date_range('2026-01-01',periods=45)))"); do
-            for s in pos_sales returns inventory; do PYTHONPATH=src python -m neoretail.ingest $s $d; done
-          done
-          for s in products customers stores; do PYTHONPATH=src python -m neoretail.ingest $s 2026-02-14; done
+          # chargement historique puis rejeu quotidien du dernier jour (idempotence)
+          PYTHONPATH=src python -m neoretail.ingest all --history
+          PYTHONPATH=src python -m neoretail.ingest all 2026-08-31
           # clickstream : quelques événements simulés (pas de Kafka en CI)
           PYTHONPATH=src:streaming python -c "import producer,consumer;from neoretail.lake import append;ev=[e for _ in range(300) for e in producer.session_events()];append(consumer.to_bronze_df(ev),'bronze','clickstream',['event_date'])"
 

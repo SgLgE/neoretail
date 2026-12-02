@@ -26,9 +26,10 @@ Prérequis : Docker Desktop (8 Go de RAM alloués au minimum), `make` et Python 
 
 ```bash
 make env          # crée .env à partir de .env.sample (changez les mots de passe)
-make data         # génère 90 jours de données synthétiques (seed 42) dans data/raw/
+make pack         # décompresse le pack de données du prof dans data/pack/ (PACK_ZIP="..." si besoin)
 make up           # construit et démarre la plateforme (~5 min la 1re fois)
-make backfill     # charge tout l'historique : Bronze -> Silver -> Gold -> qualité -> BI
+make load-history # charge tout l'historique du pack en Bronze (une fois, rejouable sans doublon)
+make backfill     # rejoue le DAG quotidien sur 2026-08-25..31 : Bronze -> Silver -> Gold -> qualité -> BI
 make train        # entraîne le forecast (MLflow)
 make predict      # prévisions J+1..J+7 publiées pour le dashboard
 ```
@@ -79,9 +80,9 @@ On sépare dev, stage et prod, même en local :
 
 ```bash
 pip install -r requirements-dev.txt
-export LAKE_ROOT=./.lake RAW_DATA_DIR=./data/raw DBT_TARGET=local PYTHONPATH=src
-python scripts/generate_data.py --days 45
-python -m neoretail.ingest pos_sales 2026-08-01     # une source, un jour
+export LAKE_ROOT=./.lake PACK_DIR=./tests/fixtures/pack_sample DBT_TARGET=local PYTHONPATH=src
+python -m neoretail.ingest all --history            # échantillon versionné (ou PACK_DIR=data/pack/...)
+python -m neoretail.ingest pos_sales 2026-08-31     # une source, un jour
 cd dbt && dbt build --profiles-dir .
 ```
 
@@ -91,7 +92,7 @@ La CI (`.github/workflows/ci.yml`) exécute exactement ce parcours de bout en bo
 
 Tout ce qui suit a été testé hors Docker :
 
-- génération des données ;
+- échantillon du pack (`tests/fixtures/pack_sample`, régénéré par `make pack-sample`) ;
 - ingestion idempotente vers Delta ;
 - dbt build (49 modèles et tests OK) ;
 - Great Expectations (9 contrats, couverture Gold de 100 %) ;

@@ -1,9 +1,12 @@
 """DAG quotidien NeoRetail : ingestion batch -> Bronze -> dbt (Silver/Gold) -> qualité GE -> publication BI.
 
+Source : pack de données fourni (PACK_DIR). L'historique est chargé une fois par `make load-history` ;
+ce DAG charge ensuite jour par jour (démo de l'incrémental et de la reprise : `make backfill`).
+
 Robustesse (critère barème) :
   - idempotence : chaque tâche écrase uniquement la partition du jour `{{ ds }}` (replaceWhere Delta)
   - reprise : retries avec backoff exponentiel ; backfill contrôlé via `make backfill` (airflow dags backfill)
-  - fichiers en retard : SourceFileMissing -> retry automatique (jusqu'à ~2 h)
+  - fichier absent (pack non décompressé) : SourceFileMissing -> retry automatique (jusqu'à ~2 h)
   - SLA : alerte si le DAG n'a pas fini à 06:00 (fraîcheur Gold, cf. docs/slo.md)
 """
 from __future__ import annotations
@@ -17,7 +20,9 @@ from airflow.utils.task_group import TaskGroup
 DBT_DIR = "/opt/airflow/dbt"
 DBT = f"cd {DBT_DIR} && dbt --no-use-colors"
 
-DAILY_SOURCES = ["pos_sales", "returns", "inventory"]
+# Faits datés : seule la partition du jour est réécrite. Pas de stocks dans le pack (pas de source inventory).
+DAILY_SOURCES = ["pos_sales", "orders", "order_items", "returns", "gl_entries", "customer_updates"]
+# Référentiels : snapshot complet du jour
 REFERENTIALS = ["products", "customers", "stores"]
 
 

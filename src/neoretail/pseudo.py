@@ -10,7 +10,8 @@ from neoretail.config import settings
 
 
 def pseudonymize_value(value: object, salt: str | None = None) -> str | None:
-    if value is None or (isinstance(value, float) and pd.isna(value)):
+    # None, NaN et pd.NA (colonnes "string" pandas) restent nuls : ne jamais hasher le texte "<NA>"
+    if value is None or value is pd.NA or (isinstance(value, float) and pd.isna(value)):
         return None
     key = (salt or settings.pseudo_salt).encode()
     normalized = str(value).strip().lower().encode()

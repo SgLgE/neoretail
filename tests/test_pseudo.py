@@ -15,6 +15,14 @@ def test_salt_changes_hash():
 
 def test_null_stays_null():
     assert pseudonymize_value(None) is None
+    assert pseudonymize_value(pd.NA) is None
+    assert pseudonymize_value(float("nan")) is None
+
+
+def test_missing_values_in_string_column_stay_null():
+    df = pd.DataFrame({"customer_id": ["C1", None]}, dtype="string")
+    out = pseudonymize_columns(df, ["customer_id"])
+    assert out["customer_id_hash"].isna().tolist() == [False, True]
 
 
 def test_original_pii_column_is_dropped():

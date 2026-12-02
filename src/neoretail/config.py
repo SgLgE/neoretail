@@ -14,7 +14,10 @@ class Settings:
     env: str = field(default_factory=lambda: _env("NEORETAIL_ENV", "dev"))
     # Racine du lakehouse : "s3://lakehouse" (MinIO) en Docker, ou un chemin local
     lake_root: str = field(default_factory=lambda: _env("LAKE_ROOT", "./.lake"))
-    raw_dir: str = field(default_factory=lambda: _env("RAW_DATA_DIR", "./data/raw"))
+    # Pack de données fourni (décompressé, hors Git) : raw/, stream/, cdc/, metadata/
+    pack_dir: str = field(default_factory=lambda: _env("PACK_DIR", "./data/pack/neoretail_bigdata_pack"))
+    # Date de snapshot des référentiels lors du chargement historique (fin de période du pack)
+    pack_end_date: str = field(default_factory=lambda: _env("PACK_END_DATE", "2026-08-31"))
 
     s3_endpoint: str = field(default_factory=lambda: _env("S3_ENDPOINT", "http://minio:9000"))
     s3_access_key: str = field(default_factory=lambda: _env("MINIO_ROOT_USER", "minio"))

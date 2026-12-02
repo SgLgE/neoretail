@@ -19,8 +19,9 @@ incident simulé + reprise) · post-mortem 1 page (3 risques + mitigations).
 - Docker Compose (13 services) : Postgres 16, MinIO (S3), Redpanda (Kafka) + console, Airflow 2.10.5
   (LocalExecutor), MLflow 3.1, Metabase, Prometheus, Grafana, statsd-exporter, producer/consumer streaming.
 - `src/neoretail/` lib partagée : `config.py` (env), `lake.py` (écriture Delta idempotente, replaceWhere par
-  partition), `pseudo.py` (HMAC-SHA256 salé), `ingest.py` (CSV → Bronze).
-- `dags/` : `neoretail_batch_daily` (ingest 6 sources → dbt build → quality_checks → publish_gold_to_serving),
+  partition), `pseudo.py` (HMAC-SHA256 salé), `ingest.py` (pack `.csv.gz`/`.jsonl.gz` → Bronze, modes historique et
+  quotidien, partition `_partition_date` = date métier ; cf. ADR 0004).
+- `dags/` : `neoretail_batch_daily` (ingest 9 sources du pack → dbt build → quality_checks → publish_gold_to_serving),
   `neoretail_ml_daily`. `max_active_runs=1` (DuckDB = un seul écrivain).
 - `streaming/` : producer (simulateur) + consumer (micro-batchs, commit offsets APRÈS écriture Delta =
   at-least-once, DLQ `clickstream.events.dlq`, métriques Prometheus :8000).
@@ -34,8 +35,8 @@ incident simulé + reprise) · post-mortem 1 page (3 risques + mitigations).
   quality, build des images. CI verte.
 
 ## Commandes
-`make env` · `make data` · `make up` · `make ps` · `make down` (garde les volumes) · `make clean` (efface tout) ·
-`make backfill START=... END=...` · `make train` · `make predict` · `make quality` · `make dbt-docs` ·
+`make env` · `make pack` · `make up` · `make load-history` · `make ps` · `make down` (garde les volumes) · `make clean` (efface tout) ·
+`make backfill START=... END=...` (défaut 2026-08-25..31) · `make pack-sample` · `make train` · `make predict` · `make quality` · `make dbt-docs` ·
 `make logs s=consumer` · `make test` · `make lint`.
 UIs : Airflow :8080 (admin/admin) · MinIO :9001 · Redpanda :8088 · **MLflow :5050** · Metabase :3000 ·
 Grafana :3001 · Prometheus :9090 · métriques consumer :8000/metrics.
@@ -43,6 +44,8 @@ Grafana :3001 · Prometheus :9090 · métriques consumer :8000/metrics.
 ## Problèmes déjà réglés — ne pas les réintroduire
 - **MinIO** : images retirées de Docker Hub puis quay.io → image `cgr.dev/chainguard/minio:latest`
   (`user: "0:0"`) ; bucket créé par `amazon/aws-cli` (boucle d'attente). Pas de healthcheck `mc`.
+- Local : `make lint`/`make test` doivent tourner avec l'env conda `ds` actif (deps installées depuis
+  `requirements-dev.txt` le 2026-12-02) ; l'env `base` n'a pas `deltalake`.
 - **Port 5000** pris par AirPlay sur macOS → MLflow exposé en `5050:5000` (interne reste `mlflow:5000`).
 - Le service `consumer` doit avoir sa section `build` (sinon compose tente un pull).
 - `PYTHONUNBUFFERED=1` dans l'image streaming (sinon logs vides).
@@ -51,10 +54,11 @@ Grafana :3001 · Prometheus :9090 · métriques consumer :8000/metrics.
 - Docker Desktop : 10 Go RAM alloués (Mac Apple Silicon, 24 Go).
 
 ## État actuel (déc. 2026)
-- Plateforme démarrée et validée en local : streaming OK (3 600+ évts en Bronze, latence ~10 s, 0 erreur,
-  DLQ ~0,6 % voulu) ; batch OK sur les premiers jours (0 échec). Backfill interrompu volontairement
-  (reprendre : `make backfill START=2026-07-25 END=2026-10-22`, idempotent).
-- Données actuelles = **générateur maison** `scripts/generate_data.py` (seed 42).
+- Plateforme validée en local avec l'ancien générateur (streaming OK, latence ~10 s, DLQ ~0,6 % voulu).
+  Le Bronze MinIO contient encore l'ancien schéma : faire `make clean` puis `make up` et `make load-history` avant
+  le prochain run Docker.
+- Données = **pack du prof**, décompressé dans `data/pack/neoretail_bigdata_pack/` (hors Git). Le générateur
+  maison est supprimé. Tests et CI utilisent `tests/fixtures/pack_sample/` (~100 Ko, FK cohérentes).
 - ML : MAPE 18 % (baseline naïve J-7 : 21 %) sur données générées ; jamais lancé dans Docker.
 
 ## Pack de données fourni par le prof (À INTÉGRER — priorité n°1)
@@ -73,8 +77,26 @@ Période : 2025-01-01 → 2026-08-31.
   gl_entries sur une seule date ; CDC sur un seul timestamp (10 679 clients avec plusieurs maj ambiguës).
 - **Pas de stocks** → abandonner le KPI rupture ; le remplacer par taux de retour / performance par canal.
 
+## Avancement priorité n°1 (intégration du pack) — décisions validées le 2026-12-02
+Décisions : (1) chargement historique unique + quotidien sur les derniers jours ; (2) HMAC sur customer_id
+partout ; (3) quarantaine bloquante seulement pour les clés invalides et les retours sur commandes annulées, les 2
+autres anomalies des retours en `warn` (défauts connus de la source) ; (4) générateur supprimé.
+Workflow : après chaque étape, `make lint` + `make test`, puis commit, push si vert, et mise à jour de ce fichier.
+- [x] **A. Ingestion → Bronze** : 9 sources (+ orders, order_items, gl_entries, customer_updates), modes
+  `--history` / quotidien, `inventory` retiré, PII minimisées (customer_key, email/phone_pseudo supprimés),
+  échantillon de test, ADR 0004. ⚠ En CI, les étapes `dbt build` et qualité échouent tant que B n'est pas fait
+  (les `stg_*` attendent l'ancien schéma).
+- [ ] **B. dbt** : stg_* sur le schéma pack, stg_orders/order_items/gl_entries/customer_updates,
+  int_order_lines, int_returns_checked, fct_order_lines + dim_channel, fct_sales (magasin), fct_returns,
+  conversion web, kpi_daily (CA/canal, panier, taux de retour, conversion), suppression inventory/stockout
+  (dbt, bi/publish_gold.py, contrat).
+- [ ] **C. Contrats/qualité** : `severity`/`mostly` dans run_checks.py, règles sur les incohérences, dictionnaire.
+- [ ] **D. Rejeu clickstream** : replay `stream/clickstream.jsonl.gz` → Kafka (`--rate`, `--limit`,
+  `--corrupt-rate`), latence calculée sur le timestamp Kafka, nouveau schéma dans le consumer et stg_clickstream.
+- [ ] **E. Finitions** : ADR 0005 (politique quarantaine/warn), README, CI complète.
+
 ## Reste à faire (ordre de priorité)
-1. Intégrer le pack : ingestion `.csv.gz` → Bronze (nouvelles sources orders, order_items, gl_entries, cdc),
+1. Intégrer le pack (voir avancement ci-dessus) : ingestion `.csv.gz` → Bronze (nouvelles sources orders, order_items, gl_entries, cdc),
    adapter dbt (`fct_orders` web + `fct_sales` magasin, dims), contrats, dictionnaire ; rejeu du clickstream
    du pack dans Kafka à la place du simulateur.
 2. Qualité : règles GE sur les incohérences ci-dessus, quarantaine, data docs publiées.

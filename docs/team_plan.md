@@ -7,7 +7,7 @@ La répartition est alignée sur le barème (100 pts). Chacun est **propriétair
 | **A** | Architecte / DevOps | `infra/`, `docker-compose.yml`, CI, `docs/architecture.md`, ADR, sécurité et RGPD, observabilité | 15 + 10 = 25 |
 | **B** | Ingestion | `dags/`, `src/neoretail/`, `streaming/` | 12 + 12 = 24 |
 | **C** | Analytics engineer | `dbt/`, `quality/`, `bi/` | 14 + 10 + 8 = 32 |
-| **D** | Data scientist / MLOps | `ml/`, `scripts/generate_data.py`, appui BI (forecast vs réalisé) | 14 (+ appui) |
+| **D** | Data scientist / MLOps | `ml/`, `scripts/make_pack_sample.py`, appui BI (forecast vs réalisé) | 14 (+ appui) |
 
 La soutenance (5 pts), le dossier PDF et le post-mortem se font à 4.
 

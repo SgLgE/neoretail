@@ -4,13 +4,13 @@ SHELL := /bin/bash
 PYTHON ?= $(shell command -v python >/dev/null 2>&1 && echo python || echo python3)
 COMPOSE := docker compose --profile streaming --profile bi --profile obs
 AF := $(COMPOSE) exec airflow-scheduler
-DAYS ?= 90
-# par défaut : les DAYS derniers jours jusqu'à hier
-START ?= $(shell python3 -c "import datetime as d;print(d.date.today()-d.timedelta(days=$(DAYS)))")
-END ?= $(shell python3 -c "import datetime as d;print(d.date.fromisoformat('$(START)')+d.timedelta(days=$(DAYS)-1))")
+# Pack de données du prof (hors Git) et fenêtre de rejeu quotidien par défaut (fin de période du pack)
+PACK_ZIP ?= $(HOME)/Downloads/neoretail bigdata pack M2-20261202.zip
+START ?= 2026-08-25
+END ?= 2026-08-31
 
 .DEFAULT_GOAL := help
-.PHONY: help env data data-day up down restart ps logs clean backfill dbt-docs quality train predict test lint
+.PHONY: help env pack pack-sample load-history up down restart ps logs clean backfill dbt-docs quality train predict test lint
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n",$$1,$$2}'
@@ -18,11 +18,16 @@ help: ## Affiche cette aide
 env: ## Crée .env depuis .env.sample (si absent)
 	@test -f .env || (cp .env.sample .env && echo ".env créé : pensez à changer les mots de passe")
 
-data: ## Génère les données synthétiques (START, DAYS, seed 42)
-	$(PYTHON) scripts/generate_data.py --start $(START) --days $(DAYS) --seed 42 --out data/raw
+pack: ## Décompresse le pack du prof dans data/pack/ (PACK_ZIP="chemin/du/zip")
+	@test -f "$(PACK_ZIP)" || (echo "Zip introuvable : $(PACK_ZIP) (préciser PACK_ZIP=...)" && exit 1)
+	mkdir -p data/pack && unzip -q -o "$(PACK_ZIP)" -d data/pack
+	@ls data/pack/neoretail_bigdata_pack
 
-data-day: ## Génère uniquement le jour DS (simule l'arrivée quotidienne) ex: make data-day DS=2026-09-24
-	$(PYTHON) scripts/generate_data.py --start $(DS) --days 1 --seed 42 --out data/raw
+pack-sample: ## Régénère l'échantillon de test tests/fixtures/pack_sample depuis le pack
+	$(PYTHON) scripts/make_pack_sample.py
+
+load-history: ## Chargement historique du pack -> Bronze (une fois ; idempotent, rejouable)
+	$(AF) python -m neoretail.ingest all --history
 
 up: env ## Construit et démarre toute la plateforme
 	$(COMPOSE) up -d --build
@@ -43,7 +48,7 @@ logs: ## Logs (ex: make logs s=consumer)
 clean: ## Arrête et SUPPRIME les volumes (repart de zéro)
 	$(COMPOSE) down -v
 
-backfill: ## Rejoue le DAG batch sur toute la période générée (START..END)
+backfill: ## Rejoue le DAG batch jour par jour (START..END, défaut 2026-08-25..31)
 	$(AF) airflow dags backfill neoretail_batch_daily -s $(START) -e $(END)
 
 dbt-docs: ## Génère la doc dbt + lineage et la sert sur :8081
