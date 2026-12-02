@@ -56,8 +56,11 @@ services:
     ports: ["5432:5432"]
 
   minio:
-    # Docker Hub puis quay.io ont ferme l'acces libre aux images MinIO : image gratuite Chainguard
-    image: cgr.dev/chainguard/minio:latest
+    # Docker Hub puis quay.io ont ferme l'acces libre aux images MinIO : image gratuite Chainguard.
+    # Chainguard ne publie gratuitement que `latest` : on l'epingle PAR DIGEST (index multi-arch amd64 + arm64,
+    # build du 2026-10-22) pour qu'une nouvelle version ne puisse pas casser la plateforme sans qu'on le decide.
+    # Mise a jour volontaire : docker buildx imagetools inspect cgr.dev/chainguard/minio:latest -> nouveau digest.
+    image: cgr.dev/chainguard/minio:latest@sha256:d88920d6a50bd0b088223b688be3b76c63e6205dbe494437f67ba1240ea12880
     user: "0:0"
     command: server /data --console-address ":9001"
     environment:
@@ -67,7 +70,7 @@ services:
     ports: ["9000:9000", "9001:9001"]
 
   minio-init:   # attend MinIO puis cree le bucket du lakehouse
-    image: amazon/aws-cli:latest
+    image: amazon/aws-cli:2.38.5@sha256:c8156a0e74e13929a42d7e60f0d4e14e7d28d980cd21822505d4bff80e5460c1
     depends_on: [minio]
     entrypoint: /bin/bash
     command:
