@@ -56,3 +56,11 @@ def test_bronze_rows_are_pseudonymized_like_batch():
     assert df.loc[0, "customer_id_hash"] == pseudonymize_value(evt["customer_id"])
     assert df.loc[0, "event_date"] == evt["event_ts"][:10]
     assert df.loc[0, "_kafka_offset"] == "7"
+
+
+def test_consumer_restarts_after_consecutive_write_failures():
+    # crash-only : on réessaie quelques fois, puis on laisse Docker relancer le process (reprise au dernier commit)
+    assert not consumer.must_restart(1, limit=6)
+    assert not consumer.must_restart(5, limit=6)
+    assert consumer.must_restart(6, limit=6)
+    assert not consumer.must_restart(100, limit=0)  # 0 = désactivé

@@ -35,6 +35,10 @@ GROUP = os.getenv("CONSUMER_GROUP", "neoretail-bronze-writer")
 # Micro-batchs assez gros pour limiter les petits fichiers Delta lors du rejeu du pack (1 M d'événements)
 BATCH_SIZE = int(os.getenv("BATCH_SIZE", "5000"))
 BATCH_SECONDS = float(os.getenv("BATCH_SECONDS", "10"))
+# Crash-only : après N échecs d'écriture consécutifs (stockage indisponible), le process s'arrête (code 1) SANS
+# committer. Docker (restart: unless-stopped) le relance ; il reprend au dernier offset commité, tampon vidé.
+MAX_WRITE_FAILURES = int(os.getenv("MAX_WRITE_FAILURES", "6"))
+WRITE_RETRY_SECONDS = float(os.getenv("WRITE_RETRY_SECONDS", "5"))
 REQUIRED = {"event_id", "event_type", "event_ts", "session_id"}
 EVENT_TYPES = {"page_view", "search", "product_view", "add_to_cart", "checkout", "purchase"}
 _ISO_TS = re.compile(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}")
@@ -86,6 +90,11 @@ def update_lag(consumer: Consumer):
     LAG.set(total)
 
 
+def must_restart(consecutive_failures: int, limit: int = MAX_WRITE_FAILURES) -> bool:
+    """Vrai quand il vaut mieux redémarrer que réessayer indéfiniment (limit <= 0 : jamais)."""
+    return limit > 0 and consecutive_failures >= limit
+
+
 def main():
     signal.signal(signal.SIGTERM, _stop)
     signal.signal(signal.SIGINT, _stop)
@@ -100,7 +109,7 @@ def main():
     dlq = Producer({"bootstrap.servers": BOOTSTRAP})
     consumer.subscribe([TOPIC])
 
-    buffer, deadline = [], time.time() + BATCH_SECONDS
+    buffer, deadline, failures = [], time.time() + BATCH_SECONDS, 0
     while running:
         msg = consumer.poll(1.0)
         if msg is not None:
@@ -131,11 +140,17 @@ def main():
                 consumer.commit(asynchronous=False)  # commit APRÈS écriture => at-least-once
                 MSG_OK.inc(len(buffer))
                 print(f"batch de {len(buffer)} événements écrit en bronze/clickstream")
-                buffer = []
+                buffer, failures = [], 0
             except Exception as exc:  # on ne commite pas : les messages seront relus
                 WRITE_ERR.inc()
-                print(f"Échec écriture Delta, retry au prochain batch : {exc}")
-                time.sleep(5)
+                failures += 1
+                print(f"Échec écriture Delta ({failures}/{MAX_WRITE_FAILURES}), retry au prochain batch : {exc}")
+                if must_restart(failures):
+                    print("Stockage indisponible : arrêt du consumer (code 1) sans commit ; "
+                          "Docker le relance et il reprendra au dernier offset commité.")
+                    consumer.close()
+                    raise SystemExit(1) from exc
+                time.sleep(WRITE_RETRY_SECONDS)
             update_lag(consumer)
             deadline = time.time() + BATCH_SECONDS
         elif not buffer:
