@@ -1,4 +1,4 @@
-flowchart LR
+flowchart TB
   CONS["consumer :8000<br/>débit, DLQ, latence, lag"] --> PRO
   AF["Airflow"] -- "StatsD" --> SDE["statsd-exporter<br/>airflow_ti_finish{state}"] --> PRO
   JOBS["quality_checks · record_slo_metrics · train"] -- "push (urllib)" --> PGW["Pushgateway<br/>neoretail_quality_*<br/>neoretail_batch_*<br/>neoretail_forecast_*"] --> PRO

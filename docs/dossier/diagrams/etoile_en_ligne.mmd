@@ -1,9 +1,4 @@
 erDiagram
-  DIM_DATE ||--o{ FCT_SALES : date_key
-  DIM_PRODUCT ||--o{ FCT_SALES : product_key
-  DIM_STORE ||--o{ FCT_SALES : store_key
-  DIM_CUSTOMER |o--o{ FCT_SALES : customer_key
-  DIM_CHANNEL ||--o{ FCT_SALES : channel_key
   DIM_DATE ||--o{ FCT_ORDER_LINES : date_key
   DIM_PRODUCT ||--o{ FCT_ORDER_LINES : product_key
   DIM_CUSTOMER ||--o{ FCT_ORDER_LINES : customer_key
@@ -15,16 +10,14 @@ erDiagram
   FCT_ORDERS ||--o{ FCT_RETURNS : order_id
   DIM_PRODUCT ||--o{ FCT_RETURNS : product_key
   DIM_DATE ||--o{ FCT_RETURNS : date_key
-  DIM_DATE ||--o{ FCT_WEB_FUNNEL_DAILY : date_key
-  FCT_SALES {
-    string sale_id PK
+  FCT_ORDERS {
+    string order_id PK
     int date_key FK
-    string product_key FK
-    string store_key FK
-    string customer_key FK "28 % inconnus"
-    int quantity
+    string customer_key FK
+    string channel_key FK
+    string status
+    bool has_no_lines "warn"
     double net_amount
-    double margin_amount
   }
   FCT_ORDER_LINES {
     string order_item_id PK
@@ -35,15 +28,6 @@ erDiagram
     bool is_cancelled
     double net_amount
   }
-  FCT_ORDERS {
-    string order_id PK
-    int date_key FK
-    string customer_key FK
-    string channel_key FK
-    string status
-    bool has_no_lines "warn"
-    double net_amount
-  }
   FCT_RETURNS {
     string return_id PK
     string order_id FK
@@ -52,12 +36,9 @@ erDiagram
     bool is_product_not_in_order "warn"
     bool is_return_before_order "warn"
   }
-  FCT_WEB_FUNNEL_DAILY {
-    int date_key FK
-    string device
-    string traffic_source
-    int n_product_views
-    int n_purchases
+  DIM_CHANNEL {
+    string channel_key PK
+    string channel "store, web, mobile, marketplace"
   }
   DIM_CUSTOMER {
     string customer_key PK
@@ -65,21 +46,12 @@ erDiagram
     string region
     string segment
   }
+  DIM_DATE {
+    int date_key PK "AAAAMMJJ"
+    date date_day
+  }
   DIM_PRODUCT {
     string product_key PK
     string category
     double unit_cost
-  }
-  DIM_STORE {
-    string store_key PK
-    string city
-    string format
-  }
-  DIM_CHANNEL {
-    string channel_key PK
-    string channel "store, web, mobile, marketplace"
-  }
-  DIM_DATE {
-    int date_key PK "AAAAMMJJ"
-    date date_day
   }

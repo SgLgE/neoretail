@@ -9,12 +9,13 @@ Langue de travail : français (code commenté en français, commits en français
 
 ## Barème (100 pts) — guide les priorités
 Architecture/sécurité/RGPD 15 · Batch Airflow 12 · Streaming Kafka→Bronze 12 · dbt Silver/Gold 14 ·
-Qualité GE 10 · ML MLflow 14 · BI 8 · CI/CD-Docker-observabilité 10 · Soutenance 5.
+Qualité GE 10 · ML MLflow 14 · BI 8 · CI/CD-Docker-observabilité 10 · Soutenance 5 (**pas de soutenance** : rendu = dossier PDF + post-mortem + dépôt Git ;
+les preuves d'exécution sont en annexe A du dossier, le README guide la vérification par le correcteur).
 Pour ≥ 16/20 : zéro fail critique, couverture qualité > 80 % des tables Gold, lineage exploitable,
 amélioration mesurable d'un KPI (ex. MAPE forecast < 15 %).
 Livrables : L1 dossier d'architecture PDF · L2 repo Git · L3 pipelines (DAG batch ≥ 2 sources, topic Kafka +
 consumer → Bronze, dbt stg_/int_/dim_/fct_) · L4 GE + data docs + data contracts YAML · L5 ML + MLflow +
-inférence · L6 dashboard 3–5 KPI · L7 observabilité + alerting simulé · L8 soutenance (démo end-to-end,
+inférence · L6 dashboard 3–5 KPI · L7 observabilité + alerting simulé · L8 démo end-to-end (sans soutenance : preuves en annexe du dossier ;
 incident simulé + reprise) · post-mortem 1 page (3 risques + mitigations).
 
 ## Stack et organisation du dépôt
@@ -137,10 +138,21 @@ Workflow : après chaque étape, `make lint` + `make test`, puis commit, push si
   `metabase-data`). Valeurs 30 j : CA 11,1 M€, panier en ligne 318 €, retour 3,3 %, conversion 24,7 %, MAPE 4,6 %.
 - [x] **E. Finitions** : `make demo` (scripts/demo.sh : prérequis, up, attente services, load-history, attente fin du
   rejeu + lag 0, backfill, train, predict, bi-setup, e2e-check ; chronométré → reports/demo_timings.md ; caffeinate
-  auto sur Mac) ; README démarrage rapide + « Démo soutenance » ; Metabase en français (`11 127 071 €`, suffixe € car
+  auto sur Mac) ; README démarrage rapide + parcours de vérification ; Metabase en français (`11 127 071 €`, suffixe € car
   le style currency met le symbole devant) ; REPLAY_RATE=2000 par défaut. Run complet `make clean && make demo` (2026-12-02) :
   OK du premier coup en 18 min 18 (rejeu 8 min 18, backfill 8 min 35, le reste < 1 min/étape ; images déjà construites),
   e2e-check OK, 0 doublon, MAPE 4,79 %. 15 services up + producer arrêté (normal après le rejeu).
+
+## Rendu sans soutenance (fait le 2026-12-02)
+- Plus de soutenance : rendu = dossier PDF + post-mortem + dépôt. Mentions retirées (seules restent « pas de soutenance »).
+- Annexe A « Preuves d'exécution » du dossier : captures réelles (docs/dossier/img/preuves/ : Airflow, MLflow, Metabase,
+  Grafana FIRING/RESOLVED de l'incident A), sortie e2e-check et durées du run final `make clean && make demo`
+  (19 min 42, RÉSULTAT OK). README orienté correcteur (Rendu, Parcours de vérification, Démo / vérification).
+- Schémas lisibles à l'impression : figures `{.paysage}` (page A4 paysage, @page nommée) et `{.pleine-page}` dans
+  style.css ; mermaid.json police 22 px, useMaxWidth false ; étoile découpée en 2 (etoile_magasin, etoile_en_ligne).
+  Mesurer la lisibilité : texte ≈ police × largeur page (1017 px paysage, 688 px portrait) / largeur naturelle du SVG.
+  Dossier 31 p., post-mortem 1 p. Vérifier les pages avec pdftoppm (alpine + poppler) en planches.
+- e2e-check : attendus Bronze recalculés après effacements RGPD (99 015 clients, 49 534 maj CDC).
 
 ## Durcissement (2026-12-02, après les livrables)
 - Images MinIO/aws-cli épinglées par digest d'index multi-arch (`tests/test_compose.py` refuse tout `latest` sans digest).
@@ -185,9 +197,10 @@ Workflow : après chaque étape, `make lint` + `make test`, puis commit, push si
 7. ~~Livrables L1 + post-mortem~~ : faits (`make dossier`, 2026-12-02), plus aucun TODO. Registre RGPD :
    `docs/registre_traitements.md`. Restent à l'équipe : valider la « répartition retenue » des rôles (§ 1.4, team_plan) ;
    remplir `docs/dossier/retours_personnels.md` (intégré en annexe par `make dossier` quand plus aucun `*À remplir*`) ;
-   faire valider durées de conservation et position catalogue (§ 6.3). Ne rien affirmer d'invérifiable dans le dossier
+   faire valider durées de conservation et position catalogue (§ 6.3). Répartition des rôles validée. Ne rien affirmer d'invérifiable dans le dossier
    (pas de branches/PR : historique = commits directs sur main). Intitulés RNCP38919 = page 4 du sujet.
-8. **Prochaine étape** : répétition soutenance (`make demo`, puis incidents A et B du README).
+8. Pas de soutenance (décision du 2026-12-02) : rendu = dossier + post-mortem + dépôt ; preuves d'exécution en annexe A
+   (`docs/dossier/img/preuves/`), répartition des rôles validée par l'équipe.
 
 ## Règles de travail
 - Ne jamais committer `.env`, `data/`, `*.duckdb`. Garder la CI verte (`make lint`, `make test`).

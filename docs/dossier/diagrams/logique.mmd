@@ -1,44 +1,36 @@
 flowchart LR
-  subgraph SRC["Sources (pack du prof)"]
+  subgraph SRC["Sources (pack)"]
     direction TB
-    POS["Ventes POS<br/>500 k"]
-    ORD["Commandes + lignes<br/>500 k / 1 M"]
-    RET["Retours 100 k"]
-    ERP["ERP gl_entries 100 k"]
-    REF["Référentiels<br/>clients, produits, magasins"]
-    CDC["CDC clients 50 k"]
-    CLK["Clickstream 1 M<br/>JSON lignes"]
+    FIL["<b>Fichiers batch</b> (.csv.gz)<br/>ventes POS 500 k<br/>commandes 500 k, lignes 1 M<br/>retours 100 k, ERP 100 k<br/>référentiels, CDC clients 50 k"]
+    CLK["<b>Clickstream</b><br/>1 M événements JSON"]
   end
   subgraph ING["Ingestion"]
     direction TB
-    AF["Airflow<br/>DAG batch quotidien"]
-    RP["Rejeu → Kafka<br/>(Redpanda)"]
-    CO["Consumer Python<br/>micro-batchs, DLQ"]
+    AF["<b>Airflow</b><br/>DAG batch quotidien"]
+    KF["<b>Kafka</b> (Redpanda)<br/>+ consumer Python<br/>micro-batchs, DLQ"]
   end
   subgraph LH["Lakehouse"]
-    direction TB
-    BR[("BRONZE<br/>Delta Lake / MinIO<br/>brut, partitionné par jour<br/>PII pseudonymisées")]
-    SI[("SILVER<br/>dbt stg_ / int_<br/>typé, dédoublonné<br/>règles qualité, quarantaine")]
-    GO[("GOLD<br/>dbt dim_ / fct_ / kpi_<br/>schéma en étoile<br/>+ forecast_demand")]
+    direction LR
+    BR[("<b>BRONZE</b><br/>Delta / MinIO<br/>brut, par jour<br/>PII pseudonymisées")]
+    SI[("<b>SILVER</b><br/>dbt stg_ / int_<br/>typé, dédoublonné<br/>quarantaine")]
+    GO[("<b>GOLD</b><br/>dim_ / fct_ / kpi_<br/>étoile<br/>+ forecast_demand")]
   end
   subgraph USE["Usages"]
     direction TB
-    SRV[("Postgres serving<br/>rôle bi_reader")]
-    MB["Metabase<br/>dashboard 5 KPI"]
-    ML["Forecast ML<br/>MLflow"]
+    MB["<b>Metabase</b> (5 KPI)<br/>via Postgres serving<br/>rôle bi_reader"]
+    ML["<b>Forecast ML</b><br/>MLflow"]
   end
-  subgraph GOV["Gouvernance (transverse)"]
-    direction TB
+  subgraph GOV["Gouvernance"]
+    direction LR
     GE["Data contracts YAML<br/>Great Expectations"]
-    DOC["dbt docs (catalogue, lineage)<br/>data docs, dictionnaire"]
+    DOC["dbt docs, lineage<br/>data docs, dictionnaire"]
     OBS["Prometheus / Grafana<br/>SLO, alertes"]
   end
-  POS & ORD & RET & ERP & REF & CDC --> AF --> BR
-  CLK --> RP --> CO --> BR
+  FIL --> AF --> BR
+  CLK --> KF --> BR
   BR --> SI --> GO
-  GO -- "après validation" --> SRV --> MB
-  GO --> ML -- "prévisions" --> GO
+  GO -- "après validation" --> MB
+  GO <-- "prévisions" --> ML
   GE -. "contrôle" .-> GO
   DOC -. "documente" .-> LH
   OBS -. "mesure" .-> ING
-  OBS -. "mesure" .-> GE

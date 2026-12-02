@@ -1,4 +1,4 @@
-# Runbook : incidents simulés et reprise (démo de soutenance L8)
+# Runbook : incidents simulés et reprise (démonstration L8, preuves d'exécution du dossier)
 
 Deux incidents réalistes, chacun suivi d'une reprise. Chaque incident est **détecté** par une alerte Grafana notifiée, **diagnostiqué** avec les outils de la plateforme, puis **réparé** sans perte ni doublon en Gold.
 Toutes les commandes ont été testées sur le pack complet dans Docker (2026-12-02). Les durées indiquées sont celles mesurées.

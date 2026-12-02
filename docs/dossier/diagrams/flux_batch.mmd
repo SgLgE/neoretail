@@ -1,19 +1,16 @@
-flowchart TB
-  subgraph DAG["DAG batch quotidien (02:00)"]
+flowchart LR
+  subgraph DAG["DAG batch (02:00)"]
     direction TB
-    subgraph B["Bronze : 9 ingestions en parallèle"]
-      direction LR
-      I1["pos_sales"] ~~~ I2["orders<br/>order_items"] ~~~ I3["returns<br/>gl_entries"] ~~~ I4["customer_updates"] ~~~ I5["customers · products · stores<br/>(snapshot)"]
-    end
-    RG["rgpd_erasure : effacements du CDC"] --> D0["dbt_deps"] --> D1["dbt_build : run + 117 tests"]
-    D1 --> Q["quality_checks : contrats GE, fraîcheur, complétude du jour · SLA 06:00"]
-    Q -- "succès uniquement" --> P["publish_gold_to_serving → Postgres serving"]
-    P --> DOCS["publish_docs (dbt docs)"]
-    P --> M["record_slo_metrics → Pushgateway"]
-    B --> RG
+    B["<b>Bronze</b> : 9 ingestions en parallèle<br/>pos_sales · orders · order_items<br/>returns · gl_entries · customer_updates<br/>customers · products · stores (snapshot)"]
+    B --> RG["<b>rgpd_erasure</b><br/>effacements du CDC"]
+    RG --> D0["dbt_deps"] --> D1["<b>dbt_build</b><br/>run + 117 tests"]
+    D1 --> Q["<b>quality_checks</b><br/>contrats GE, fraîcheur,<br/>complétude du jour · SLA 06:00"]
+    Q -- "succès uniquement" --> P["<b>publish_gold_to_serving</b><br/>→ Postgres serving"]
+    P --> DOCS["publish_docs<br/>(dbt docs)"]
+    P --> M["record_slo_metrics<br/>→ Pushgateway"]
   end
   subgraph MLD["DAG ML (03:00)"]
-    direction LR
-    W["wait_for_gold"] --> T["train_if_monday<br/>MLflow + gate"] --> PR["predict_batch<br/>J+1..J+7"] --> PF["publish_forecast"]
+    direction TB
+    W["<b>wait_for_gold</b><br/>attend la fin du DAG batch du jour"] --> T["<b>train_if_monday</b><br/>MLflow + gate"] --> PR["<b>predict_batch</b><br/>J+1..J+7"] --> PF["publish_forecast"]
   end
-  DOCS -.-> W
+  DAG ~~~ MLD

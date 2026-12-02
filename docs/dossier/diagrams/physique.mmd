@@ -1,4 +1,4 @@
-flowchart LR
+flowchart TB
   subgraph STR["Profil streaming"]
     direction TB
     PROD["producer<br/>replay_pack.py"]
@@ -7,7 +7,7 @@ flowchart LR
     RPC["redpanda-console :8088"]
     PROD --> RP --> CONS
   end
-  subgraph CORE["Socle (toujours démarré)"]
+  subgraph CORE["Socle"]
     direction TB
     AFW["airflow-webserver :8080"]
     AFS["airflow-scheduler (LocalExecutor)<br/>ingestion · dbt-duckdb · GE · ML<br/>warehouse DuckDB (vol. lake)"]
@@ -21,11 +21,9 @@ flowchart LR
   end
   subgraph OBS["Profil obs"]
     direction TB
-    PRO["prometheus :9090"]
-    PGW["pushgateway :9091"]
-    SDE["statsd-exporter :9102"]
-    GRA["grafana :3001"]
-    SINK["alert-sink :8099"]
+    PRO["prometheus :9090<br/>pushgateway :9091<br/>statsd-exporter :9102"]
+    GRA["grafana :3001<br/>alert-sink :8099"]
+    PRO --> GRA
   end
   CONS -- "Delta (S3)" --> MI
   AFS -- "Delta (S3)" --> MI

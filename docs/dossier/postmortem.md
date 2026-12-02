@@ -2,7 +2,7 @@
 
 **Équipe** : Enzo Michon, Hadrien Lennon, Benoit Rousseau, Ahmed Sfaxi · **Encadrant** : Foued Derraz · **Date** : décembre 2026 · **Format** : *blameless*. On analyse les causes, pas les personnes.
 
-**Résumé.** La plateforme est livrée et validée de bout en bout sur le pack complet : `make clean && make demo` passe en 18 min 18, avec 0 perte, 0 doublon et 12/12 contrats verts.
+**Résumé.** La plateforme est livrée et validée de bout en bout sur le pack complet : `make clean && make demo` passe en 19 min 42, avec 0 perte, 0 doublon et 12/12 contrats verts.
 
 Le chemin a été moins linéaire. Quatre événements réels ont coûté du temps ou auraient pu fausser les résultats :
 

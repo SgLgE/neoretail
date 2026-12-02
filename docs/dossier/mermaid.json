@@ -1,3 +1,38 @@
-{"theme": "neutral", "themeVariables": {"fontFamily": "Helvetica, Arial, sans-serif", "fontSize": "15px"},
- "flowchart": {"htmlLabels": true, "curve": "basis", "padding": 12}, "er": {"layoutDirection": "TB"},
- "sequence": {"mirrorActors": false}}
+{
+ "theme": "neutral",
+ "themeVariables": {
+  "fontFamily": "Helvetica, Arial, sans-serif",
+  "fontSize": "22px"
+ },
+ "flowchart": {
+  "htmlLabels": true,
+  "curve": "basis",
+  "padding": 14,
+  "nodeSpacing": 24,
+  "rankSpacing": 40,
+  "diagramPadding": 6,
+  "wrappingWidth": 420,
+  "subGraphTitleMargin": {
+   "top": 6,
+   "bottom": 10
+  },
+  "useMaxWidth": false
+ },
+ "er": {
+  "layoutDirection": "TB",
+  "fontSize": 20,
+  "useMaxWidth": false
+ },
+ "sequence": {
+  "mirrorActors": false,
+  "useMaxWidth": false,
+  "actorFontSize": 24,
+  "messageFontSize": 24,
+  "noteFontSize": 22,
+  "actorMargin": 18,
+  "width": 150,
+  "boxMargin": 10,
+  "messageMargin": 40,
+  "wrap": false
+ }
+}

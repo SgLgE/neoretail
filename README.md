@@ -23,66 +23,89 @@ Clickstream ── Kafka ────► bronze/clickstream                     
                (Redpanda)  (consumer Python)                             │ Great Expectations (data contracts)
 ```
 
-## Démarrage rapide (coéquipier qui clone le projet)
+## Rendu
+
+Le projet est rendu **sans soutenance**. Il comprend :
+
+- le **dossier d'architecture** [`docs/dossier/dossier_architecture.pdf`](docs/dossier/dossier_architecture.pdf) (L1). Son
+  annexe A contient les **preuves d'exécution** : captures réelles d'Airflow, MLflow, Metabase et Grafana (incident A), sortie
+  de `make e2e-check` et durées de `make demo` ;
+- le **post-mortem** [`docs/dossier/postmortem.pdf`](docs/dossier/postmortem.pdf) (1 page, 3 risques et leurs mitigations) ;
+- ce **dépôt Git** (L2), que le parcours ci-dessous permet de vérifier en une commande.
+
+## Parcours de vérification (correcteur)
 
 ### 1. Prérequis
 
 | Outil | Version / réglage | Vérifier |
 |---|---|---|
-| Docker Desktop | **10 Go de RAM** alloués (Settings > Resources), ~15 Go de disque libre | `docker info \| grep Memory` |
+| Docker Desktop (ou Docker Engine + Compose v2) | **10 Go de RAM** alloués (Settings > Resources), ~15 Go de disque libre | `docker info \| grep Memory` |
 | `make`, `git`, `unzip` | fournis par macOS (Xcode CLT) / Linux | `make -v` |
-| Python ≥ 3.11 | seulement pour `make lint` / `make test` / dev hors Docker : env conda `ds` (ou venv) avec `pip install -r requirements-dev.txt` | `python --version` |
 
-`make demo` n'a besoin que de Docker, `make` et du `python3` du système (aucune dépendance Python sur l'hôte).
+`make demo` n'a besoin que de Docker, de `make` et du `python3` du système : aucune dépendance Python à installer sur
+l'hôte. Ports utilisés : 3000, 3001, 5050, 5432, 8000, 8080, 8082, 8088, 8099, 9000, 9001, 9090, 9091, 9102, 9644, 19092.
 
-### 2. Le pack de données du prof (hors Git, ~90 Mo)
+### 2. Le pack de données du professeur (hors Git, ~90 Mo)
 
-Le zip `neoretail bigdata pack M2-20261202.zip` n'est **pas** dans le dépôt (`data/` est ignoré par Git).
-Deux options :
+Le zip `neoretail bigdata pack M2-20261202.zip` n'est **pas** dans le dépôt (`data/` est ignoré par Git). Deux options :
 
-- le laisser dans `~/Downloads/` : `make demo` le décompresse tout seul dans `data/pack/` ;
-- ou le décompresser soi-même : `make pack PACK_ZIP="/chemin/vers/le/zip"` → `data/pack/neoretail_bigdata_pack/`.
+- le laisser dans `~/Downloads/` : `make demo` le trouve et le décompresse dans `data/pack/` ;
+- ou l'indiquer explicitement : `make pack PACK_ZIP="/chemin/vers/le/zip"` → `data/pack/neoretail_bigdata_pack/`.
 
-### 3. Tout lancer en une commande
+### 3. Tout installer et vérifier en une commande
 
 ```bash
 git clone git@github.com:SgLgE/neoretail.git && cd neoretail
 make demo
 ```
 
-`make demo` (`scripts/demo.sh`) enchaîne et **chronomètre** chaque étape, puis affiche les URL :
+`make demo` (`scripts/demo.sh`) enchaîne les étapes, **chronomètre** chacune et se termine par `make e2e-check`.
+Le résultat attendu est `RÉSULTAT : OK`.
 
 | # | Étape | Commande équivalente | Durée mesurée* |
 |---|---|---|---|
 | 1 | Prérequis : Docker, `.env` (créé depuis `.env.sample`), pack | `make env`, `make pack` | 1 s |
-| 2 | Construction et démarrage des 16 services | `make up` | 14 s |
+| 2 | Construction et démarrage des 16 services | `make up` | 15 s |
 | 3 | Attente des services (bucket MinIO, DAG Airflow) | — | 3 s |
-| 4 | Chargement historique du pack → Bronze (3,37 M lignes) | `make load-history` | 11 s |
+| 4 | Chargement historique du pack → Bronze (3,37 M lignes) et purge RGPD (985 clients effacés) | `make load-history` | 18 s |
 | 5 | Rejeu du clickstream via Kafka (1 M évts à 2 000/s) jusqu'au lag 0 | automatique (service `producer`) | 8 min 18 |
-| 6 | Batch quotidien du 25 au 31/08 : ingestion → dbt → qualité → publication | `make backfill` | 8 min 35 |
-| 7 | Entraînement du forecast (MLflow) | `make train` | 10 s |
-| 8 | Prévisions J+1..J+7 | `make predict` | 3 s |
-| 9 | Dashboard Metabase | `make bi-setup` | 39 s |
-| 10 | Vérification de bout en bout | `make e2e-check` | 4 s |
-| | **Total** | | **18 min 18** |
+| 6 | Batch quotidien du 25 au 31/08 : ingestion → RGPD → dbt → qualité → publication | `make backfill` | 9 min 28 |
+| 7 | Entraînement du forecast (MLflow) | `make train` | 12 s |
+| 8 | Prévisions J+1..J+7 | `make predict` | 2 s |
+| 9 | Dashboard Metabase | `make bi-setup` | 59 s |
+| 10 | Vérification de bout en bout | `make e2e-check` | 6 s |
+| | **Total** | | **19 min 42** |
 
 \* Mesuré le 2026-12-02 après `make clean` (volumes effacés), sur un MacBook Apple Silicon 24 Go (10 Go pour Docker),
-images Docker déjà présentes. **Sur un clone neuf, compter en plus le téléchargement et la construction des images
-à l'étape 2 (de l'ordre de 5 à 15 min selon la connexion, non chronométré)** : prévoir ~30 min la première fois.
-Le temps est dominé par le rejeu du clickstream (1 M évts à `REPLAY_RATE=2000`/s) et les 7 runs du batch (~1 min 15
-chacun). Durées écrites dans `reports/demo_timings.md` à chaque exécution.
+avec les images Docker déjà présentes. **Sur un clone neuf, il faut ajouter le téléchargement et la construction des
+images à l'étape 2** (de l'ordre de 5 à 15 min selon la connexion, non chronométré) : prévoir **~35 min** la première
+fois. Les durées sont écrites dans `reports/demo_timings.md` à chaque exécution.
 
-- **Repartir de zéro** : `make clean && make demo` (`make clean` efface TOUS les volumes : lakehouse, Kafka, bases).
 - **En cas d'échec** : chaque étape est idempotente, il suffit de relancer `make demo`.
-- **Mac** : `make demo` empêche la mise en veille (`caffeinate`) ; sinon Docker gèle et le batch se fige.
+- **Repartir de zéro** : `make clean && make demo` (`make clean` efface TOUS les volumes : lakehouse, Kafka, bases).
+- **Mac** : `make demo` empêche la mise en veille (`caffeinate`), sinon Docker gèle et le batch se fige.
 - **Linux** : mettre `AIRFLOW_UID=$(id -u)` dans `.env`.
 - **Arrêter / relancer** : `make down` puis `make up` (les données et le dashboard sont conservés).
 
-### 4. URL et identifiants (valeurs de démo de `.env.sample`)
+### 4. Quoi regarder, et où (~10 min)
+
+| Critère du barème | Où regarder | Ce qu'on doit voir |
+|---|---|---|
+| Batch Airflow | http://localhost:8080, DAG `neoretail_batch_daily` | 7 runs verts (25 au 31/08), 16 tâches dont `rgpd_erasure` et `quality_checks` |
+| Streaming Kafka → Bronze | http://localhost:8088 (topics), http://localhost:8000/metrics | `clickstream.events` lu en entier (lag 0), DLQ `clickstream.events.dlq` (~0,5 %) |
+| dbt Silver / Gold, lineage | http://localhost:8082 → dbt docs | modèles `stg_` / `int_` / `dim_` / `fct_` / `kpi_`, graphe de lineage |
+| Qualité GE, data contracts | http://localhost:8082 → data docs ; `quality/contracts/*.yml` | 12/12 contrats bloquants OK, 3 règles warn attendues (défauts connus du pack) |
+| ML MLflow | http://localhost:5050, expérience `demand_forecast` | run promu (MAPE 4,8 % contre 6,9 % pour le naïf J-7), modèle `neoretail_demand_forecast` v1 |
+| BI | http://localhost:3000, « NeoRetail — Pilotage » (URL exacte affichée par `make bi-setup`) | 5 KPI : CA, panier moyen, taux de retour, conversion web, prévision vs réel |
+| Observabilité | http://localhost:3001 (accueil = « NeoRetail — SLO & alerting »), Alerting | SLO mesurés, 11 alertes provisionnées ; incident A ci-dessous |
+| RGPD | `make rgpd-erase`, `docs/registre_traitements.md` | 985 clients effacés ; le contrôle e2e vérifie qu'aucune ligne ne leur reste rattachée |
+| CI/CD | `.github/workflows/ci.yml`, onglet Actions du dépôt | lint, 39 tests, pipeline de bout en bout, dbt build (117 tests), qualité, images |
+
+### 5. URL et identifiants (valeurs de démo de `.env.sample`)
 
 | Interface | URL | Identifiants |
 |---|---|---|
-| **Metabase** — dashboard « NeoRetail — Pilotage » | http://localhost:3000 (URL exacte affichée par `make bi-setup`) | `admin@neoretail.local` / `NeoRetail-BI-2026` |
+| **Metabase** — dashboard « NeoRetail — Pilotage » | http://localhost:3000 | `admin@neoretail.local` / `NeoRetail-BI-2026` |
 | **Grafana** — « NeoRetail — SLO & alerting » (page d'accueil) | http://localhost:3001 | `admin` / `admin` (`GRAFANA_ADMIN_PASSWORD`) |
 | **Airflow** — DAG `neoretail_batch_daily`, `neoretail_ml_daily` | http://localhost:8080 | `admin` / `admin` (`AIRFLOW_ADMIN_*`) |
 | **Docs** — lineage dbt, data docs GE, dictionnaire, ADR, runbook | http://localhost:8082 | — |
@@ -93,18 +116,15 @@ chacun). Durées écrites dans `reports/demo_timings.md` à chaque exécution.
 | Prometheus / Pushgateway | http://localhost:9090 / http://localhost:9091 | — |
 | Métriques du consumer | http://localhost:8000/metrics | — |
 
-Hors démo, changer les mots de passe dans `.env` (jamais commité). `make help` liste toutes les commandes.
+Hors démo, il faut changer les mots de passe dans `.env` (jamais commité). `make help` liste toutes les commandes.
 
-## Démo soutenance
+## Démo / vérification : incidents simulés et reprise
 
-Script détaillé, durées et points à commenter : [`docs/incident_runbook.md`](docs/incident_runbook.md).
+Deux incidents sont scriptés pour vérifier la détection et la reprise. Les captures de l'incident A figurent dans l'annexe A
+du dossier. Script détaillé et incidents non scriptés : [`docs/incident_runbook.md`](docs/incident_runbook.md).
 
-**Avant de commencer** : `make ps` (15 services en cours ; `producer` est arrêté une fois le rejeu fini, c'est normal), `make e2e-check` (RÉSULTAT : OK), puis ouvrir Metabase, Grafana
-(accueil SLO + page Alerting), Airflow, http://localhost:8099 et, dans un terminal dédié,
-`docker compose logs -f alert-sink`.
-
-**Parcours nominal (~5 min)** : dashboard Metabase (5 KPI) → lineage dbt et data docs (:8082) → DAG Airflow et
-backfill → MLflow (MAPE 4,8 % vs naïf 6,9 %, gate de promotion) → Grafana (SLO).
+**Avant de commencer** : `make ps` doit montrer 15 services en cours (`producer` est arrêté une fois le rejeu fini,
+c'est normal) et `make e2e-check` doit afficher `RÉSULTAT : OK`. Ouvrir Grafana (page Alerting) et http://localhost:8099.
 
 ### Incident A — panne du consumer streaming pendant un pic de trafic (~4 min)
 
@@ -115,7 +135,7 @@ make recover-stream       # redémarrage : reprise au dernier offset commité, l
 make e2e-check            # aucune perte (Bronze + DLQ >= 1 000 000), doublons at-least-once absorbés en Silver
 ```
 
-À montrer : le lag dans Redpanda Console (:8088), la disponibilité et le budget d'erreur dans Grafana, l'alerte
+À vérifier : le lag dans Redpanda Console (:8088), la disponibilité et le budget d'erreur dans Grafana, l'alerte
 FIRING puis RESOLVED.
 
 ### Incident B — livraison quotidienne corrompue (~3 min)
@@ -124,15 +144,20 @@ FIRING puis RESOLVED.
 make incident-batch       # 30 % des ventes du 31/08 référencent un magasin inconnu -> quarantaine
                           # quality_checks KO (complétude du jour 69 %), Gold NON publié : Metabase garde la veille
 # ~40 s : Grafana notifie CompletenessBelowTarget + QualityBlockingRulesFailed (critical)
-make recover-batch        # DAG du jour rejoué : ré-ingestion idempotente depuis la source saine (15/15 tâches)
+make recover-batch        # DAG du jour rejoué : ré-ingestion idempotente depuis la source saine (16/16 tâches)
 make e2e-check            # 500 000 ventes exactement : aucun doublon après reprise
 ```
 
-À montrer : la tâche `quality_checks` en échec dans Airflow, le rapport `quality/reports/quality_2026-08-31.json`,
+À vérifier : la tâche `quality_checks` en échec dans Airflow, le rapport `quality/reports/quality_2026-08-31.json`,
 les data docs, la quarantaine (`unknown_store 257`), puis les alertes RESOLVED.
 
-**Après la démo** : les incidents laissent des traces voulues (doublons dédoublonnés en Silver, budget d'erreur
-consommé). Pour une machine propre : `make clean && make demo`.
+**Après les incidents**, des traces restent volontairement : doublons dédoublonnés en Silver et budget d'erreur
+consommé. Pour revenir à une machine propre : `make clean && make demo`.
+
+## Développement (équipe)
+
+Pour `make lint` / `make test` et le travail hors Docker, il faut Python ≥ 3.11 : env conda `ds` (ou un venv) avec
+`pip install -r requirements-dev.txt` (voir « Développer sans Docker » plus bas).
 
 ## Commandes utiles
 

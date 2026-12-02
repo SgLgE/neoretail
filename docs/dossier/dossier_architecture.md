@@ -21,7 +21,7 @@ Le projet construit une **plateforme data de bout en bout** :
 | Aucune perte, aucun doublon en Gold | Contrôle de bout en bout `make e2e-check` | 0 écart | 0 écart, 0 doublon |
 | Données fiables | Règles bloquantes OK, couverture des tables Gold | 100 %, > 80 % | 100 %, 100 % (13/13) |
 | Améliorer un KPI métier | MAPE de la prévision de demande | < 15 % et < baseline | **4,79 %** (naïf J-7 : 6,89 %) |
-| Plateforme reproductible | Installation complète en une commande | < 30 min | `make demo` : 18 min 18 |
+| Plateforme reproductible | Installation complète en une commande | < 30 min | `make demo` : 19 min 42 |
 
 ## 1.3 Périmètre et données
 
@@ -50,9 +50,7 @@ L'architecture est **agnostique du cloud** : chaque brique a un équivalent mana
 | **Benoit Rousseau** | Analytics engineer | `dbt/` (Silver `stg_`/`int_`, quarantaine, Gold en étoile, couche sémantique), `quality/` (data contracts, Great Expectations, complétude, data docs), dictionnaire de données, incident B | dbt Silver/Gold 14 + Qualité 10 |
 | **Ahmed Sfaxi** | Data scientist / MLOps et BI | `ml/` (features, forecast, gate, MLflow, inférence batch), `bi/` (publication `serving`, dashboard Metabase provisionné), échantillon de test du pack | ML 14 + BI 8 |
 
-**Répartition retenue** : chacun est **propriétaire** de son périmètre ; il le code, le documente et le présente. Le dossier, le post-mortem et la soutenance sont réalisés à quatre.
-
-**Répartition retenue pour la soutenance** (démo de bout en bout, ~20 min) : Hadrien présente le contexte, l'architecture et la sécurité ; Enzo l'ingestion et l'incident A (panne du consumer) ; Benoit le modèle Gold, la qualité et l'incident B (livraison corrompue) ; Ahmed le forecast et le dashboard. Hadrien conclut avec les SLO et le post-mortem.
+Répartition validée par l'équipe : chacun est **propriétaire** de son périmètre, qu'il code et documente. Le dossier d'architecture et le post-mortem, livrés ensemble avec le dépôt Git, sont rédigés à quatre.
 
 **Méthode de travail.**
 
@@ -69,8 +67,6 @@ L'architecture est **agnostique du cloud** : chaque brique a un équivalent mana
 > Chaque chiffre de ce dossier provient d'une exécution réelle de la plateforme sur le pack complet.
 
 # 2. Architecture logique
-
-![Architecture logique : sources, ingestion, zones du lakehouse, usages et gouvernance transverse](img/logique.png){width=100%}
 
 L'architecture suit le modèle **médaillon** d'un lakehouse, en cinq couches :
 
@@ -93,9 +89,11 @@ L'architecture suit le modèle **médaillon** d'un lakehouse, en cinq couches :
 
 **Principe directeur : un consommateur ne voit jamais une donnée non validée.** La publication vers `serving` ne s'exécute que si les contrôles qualité du jour sont verts. Sinon, le dashboard continue d'afficher les dernières données validées (démontré par l'incident B, § 8.4).
 
+![Architecture logique : sources, ingestion, zones du lakehouse, usages et gouvernance transverse](img/logique.png){.paysage}
+
 ## 2.1 Zones du lakehouse
 
-![Zones Bronze, Silver et Gold](img/medaillon.png){width=92%}
+![Zones Bronze, Silver et Gold](img/medaillon.png){width=100%}
 
 | Zone | Technologie | Contenu | Règles |
 |---|---|---|---|
@@ -108,8 +106,6 @@ L'architecture suit le modèle **médaillon** d'un lakehouse, en cinq couches :
 # 3. Flux de données
 
 ## 3.1 Flux batch
-
-![Orchestration Airflow : DAG batch quotidien et DAG ML](img/flux_batch.png){width=62%}
 
 Le DAG `neoretail_batch_daily` s'exécute **tous les jours à 02:00**, pour le jour J-1 (`ds`) :
 
@@ -128,13 +124,13 @@ Le DAG `neoretail_batch_daily` s'exécute **tous les jours à 02:00**, pour le j
 
 - Chaque tâche a 4 retries avec backoff exponentiel.
 - Un jour se rejoue avec `make backfill START=… END=…` ou `make recover-batch DS=…`.
-- Mesures : backfill de 7 jours en 8 min 35, 0 échec.
+- Mesures : backfill de 7 jours en 9 min 28, 0 échec.
 
 Le DAG `neoretail_ml_daily` (03:00) attend la fin du batch (sensor), réentraîne le modèle le lundi, puis produit les prévisions J+1 à J+7 (§ 10).
 
-## 3.2 Flux streaming
+![Orchestration Airflow : DAG batch quotidien et DAG ML](img/flux_batch.png){.pleine-page}
 
-![Flux streaming : rejeu, Kafka, consumer at-least-once, DLQ](img/flux_streaming.png){width=100%}
+## 3.2 Flux streaming
 
 - **Producteur.** `replay_pack.py` rejoue le clickstream du pack, trié par `event_ts`, à un débit réglable (2 000 évts/s par défaut).
     - Clé de partition : `session_id`, ce qui préserve l'ordre par session.
@@ -153,9 +149,9 @@ Le DAG `neoretail_ml_daily` (03:00) attend la fin du batch (sensor), réentraîn
 
 **Pourquoi un consumer Python et pas Spark Structured Streaming ?** Au débit visé (quelques milliers d'événements par seconde), un process Python léger suffit. Il tient dans 10 Go de RAM avec 15 autres services et rend explicite la sémantique de livraison (commit manuel). Spark Structured Streaming ou Kafka Connect deviennent la cible au-delà de ~50 k évts/s (§ 12).
 
-# 4. Architecture physique
+![Flux streaming : rejeu, Kafka, consumer at-least-once, DLQ](img/flux_streaming.png){.paysage}
 
-![Architecture physique : services Docker Compose, ports et volumes](img/physique.png){width=100%}
+# 4. Architecture physique
 
 La plateforme tourne sur **un seul poste**, avec **Docker Compose** (16 services). Elle est organisée en un socle et trois profils activables :
 
@@ -176,21 +172,21 @@ La plateforme tourne sur **un seul poste**, avec **Docker Compose** (16 services
 **Installation reproductible.** Après `git clone`, avec le pack décompressé dans `data/pack/`, la commande **`make demo`** enchaîne 10 étapes chronométrées :
 
 1. prérequis ;
-2. `up` (14 s) ;
+2. `up` (15 s) ;
 3. attente des services ;
-4. `load-history` (11 s) ;
+4. `load-history` et purge RGPD (18 s) ;
 5. rejeu du clickstream jusqu'au lag 0 (8 min 18) ;
-6. backfill de 7 jours (8 min 35) ;
-7. `train` (10 s) ;
-8. `predict` (3 s) ;
-9. `bi-setup` (39 s) ;
-10. `e2e-check` (4 s).
+6. backfill de 7 jours (9 min 28) ;
+7. `train` (12 s) ;
+8. `predict` (2 s) ;
+9. `bi-setup` (59 s) ;
+10. `e2e-check` (6 s).
 
-Total mesuré depuis `make clean` : **18 min 18**.
+Total mesuré depuis `make clean` : **19 min 42**.
+
+![Architecture physique : services Docker Compose, ports et volumes](img/physique.png){.paysage}
 
 # 5. Modèle de données Gold (schéma en étoile)
-
-![Schéma en étoile de la zone Gold](img/etoile.png){width=100%}
 
 **Deux constellations partagent les dimensions conformes** `dim_date`, `dim_product`, `dim_customer` et `dim_channel` :
 
@@ -217,6 +213,10 @@ Total mesuré depuis `make clean` : **18 min 18**.
 - **Couche sémantique** : `kpi_daily` et `kpi_channel_daily` calculent les définitions métier une seule fois, en SQL versionné (CA net, panier moyen, taux de retour, conversion). Metabase ne recalcule rien.
 - **Montants** : on conserve le `net_amount` de la source (écart ≤ 0,04 € avec quantité × prix × remise, dû à un prix plus précis côté source). La marge est calculée sur le coût produit. Environ 0,8 % des lignes ont une marge négative : c'est réel dans le pack, conservé et documenté.
 - **SCD** : les dimensions sont en type 1 (dernier snapshot). Le CDC clients est déjà ingéré (`stg_customer_updates`), mais le SCD de type 2 de `dim_customer` reste à faire (§ 12).
+
+![Schéma en étoile (1/2) : constellation magasin (fct_sales) et entonnoir web (fct_web_funnel_daily)](img/etoile_magasin.png){.paysage}
+
+![Schéma en étoile (2/2) : constellation e-commerce (fct_orders, fct_order_lines, fct_returns), dimensions conformes partagées](img/etoile_en_ligne.png){.paysage}
 
 # 6. Qualité des données
 
@@ -291,7 +291,7 @@ Le profilage du pack a révélé des incohérences voulues par l'énoncé. Chacu
     - ses transactions (commandes, ventes, clickstream) sont **conservées mais anonymisées** (`customer_id_hash` à NULL, membre UNKNOWN en Gold) : les montants et les KPI ne changent pas ;
     - un `VACUUM` supprime physiquement les anciennes versions des fichiers. Le time travel vers les données effacées devient impossible (testé). Pour le clickstream, écrit en continu par le consumer, la rétention est d'une heure : l'effacement physique y est effectif au passage suivant, sous 24 h ;
     - Silver applique aussi l'effacement (macro dbt `forget_erased`), et le test dbt `assert_rgpd_erasure_applied` vérifie qu'aucun client effacé ne subsiste en Silver ni en Gold.
-- **Durées de conservation retenues** : données clients pseudonymisées conservées **3 ans après le dernier achat** (recommandation de la CNIL pour les clients et prospects), puis purgées ; clickstream brut en Bronze **13 mois** ; pièces comptables (ventes, écritures ERP) **10 ans** (obligation légale) ; les agrégats Gold sans donnée personnelle sont conservés sans limite. Les finalités, bases légales, durées et écarts sont consignés dans le **registre des traitements** (`docs/registre_traitements.md`).
+- **Durées de conservation retenues** (cibles) : données clients pseudonymisées **3 ans après le dernier achat** (recommandation de la CNIL pour les clients et prospects) ; clickstream brut en Bronze **13 mois** ; pièces comptables (ventes, écritures ERP) **10 ans** (obligation légale) ; agrégats Gold sans donnée personnelle sans limite. **La suppression à échéance n'est pas encore automatisée** : c'est un écart connu (§ 12.2). Seuls les effacements demandés (art. 17, ci-dessus) sont appliqués automatiquement aujourd'hui. Les finalités, bases légales, durées et écarts sont consignés dans le **registre des traitements** (`docs/registre_traitements.md`).
 - **Consentement.** `consent_marketing` est exposé dans `dim_customer` pour filtrer les usages marketing.
 
 ## 7.2 Sécurité de la plateforme
@@ -319,7 +319,7 @@ Le profilage du pack a révélé des incohérences voulues par l'énoncé. Chacu
 
 ## 8.1 Chaîne de métriques
 
-![Chaîne d'observabilité](img/observabilite.png){width=92%}
+![Chaîne d'observabilité](img/observabilite.png){width=100%}
 
 Trois sources alimentent Prometheus :
 
@@ -430,7 +430,7 @@ Backtest de l'inférence du 25 au 31/08 : MAPE 4,6 %, couverture P10–P90 de 76
 | 0004 | Pack : **chargement historique unique + incrémental quotidien** ; HMAC sur `customer_id` partout | Rejouer 600 jours dans Airflow | 3,37 M lignes en 10 s au lieu de ~15 h de backfill. Partition = date métier. |
 | 0005 | Anomalies : **quarantaine** si l'indicateur devient faux, **warn** si c'est un défaut connu de la source | Tout bloquer ; tout laisser passer | Ne pas jeter 99 % d'une table tout en protégeant les KPI. |
 | 0006 | **Forecast omnicanal** catégorie × jour, HGB + P10/P90, gate contre les baselines | Churn ; forecast par magasin × produit | Signal exploitable dans le pack, intervalle utile au métier, gate honnête. |
-| 0007 | **Prometheus + Grafana**, Pushgateway pour les SLI batch, alerting par webhook simulé | Alertmanager seul ; logs uniquement | SLO mesurables, alertes provisionnées par code, démontrables en soutenance. |
+| 0007 | **Prometheus + Grafana**, Pushgateway pour les SLI batch, alerting par webhook simulé | Alertmanager seul ; logs uniquement | SLO mesurables, alertes provisionnées par code, démontrées par les incidents scriptés (annexe A). |
 | 0008 | **Metabase provisionné par code** (API), lecture seule sur `serving` | Dashboard créé à la main ; Superset | Reproductible après `make clean`, versionné, moindre privilège. |
 
 **Correspondance cloud** (architecture agnostique) :
@@ -481,16 +481,16 @@ Backtest de l'inférence du 25 au 31/08 : MAPE 4,6 %, couverture P10–P90 de 76
 | Livrable | État | Où |
 |---|---|---|
 | L1 Dossier d'architecture | Ce document | `make dossier` |
-| L2 Dépôt Git | CI GitHub Actions verte (lint, 34 tests, pipeline de bout en bout, dbt, qualité, images) | `github.com/SgLgE/neoretail` |
+| L2 Dépôt Git | CI GitHub Actions verte (lint, 39 tests, pipeline de bout en bout, dbt, qualité, images) | `github.com/SgLgE/neoretail` |
 | L3 Pipelines | DAG batch (9 sources), topic Kafka + consumer → Bronze, dbt `stg_` / `int_` / `dim_` / `fct_` | `dags/`, `streaming/`, `dbt/` |
 | L4 Qualité | Contrats YAML, Great Expectations, data docs ; 13/13 tables Gold couvertes | `quality/`, portail :8082 |
 | L5 ML | Forecast suivi dans MLflow, gate de promotion, inférence batch | `ml/` |
 | L6 Dashboard | 5 KPI dans Metabase, provisionné par script | `bi/` |
 | L7 Observabilité | 6 SLO + 1 SLO ML, 11 alertes Grafana, alerting simulé par webhook | `infra/`, `docs/slo.md` |
-| L8 Soutenance | Démo `make demo` et 2 incidents scriptés avec reprise | `docs/incident_runbook.md` |
+| L8 Démonstration | Pas de soutenance : installation et vérification en une commande (`make demo`), 2 incidents scriptés avec reprise, preuves d'exécution en annexe A | README, `docs/incident_runbook.md` |
 | Post-mortem | 1 page, 3 risques | `docs/dossier/postmortem.pdf` |
 
-**Résultats mesurés.** Installation complète en 18 min 18 depuis zéro ; 0 perte et 0 doublon en Gold au contrôle de bout en bout ; MAPE du forecast de 4,79 % (naïf J-7 : 6,89 %) ; latence streaming p95 de 10,9 s.
+**Résultats mesurés** (annexe A). Installation complète en 19 min 42 depuis zéro ; 0 perte et 0 doublon en Gold au contrôle de bout en bout ; MAPE du forecast de 4,79 % (naïf J-7 : 6,89 %) ; latence streaming p95 de 10,9 s.
 
 **Difficultés rencontrées** (détaillées dans le post-mortem) : images MinIO retirées de deux registres, port 5000 occupé par AirPlay, mise en veille du poste qui gèle Docker, incohérences massives du pack, complétude globale qui masquait l'incident B, verrou DuckDB pendant une reprise. Une première version de la plateforme, construite sur un générateur de données maison, a été adaptée à l'arrivée du pack (ADR 0004).
 
@@ -508,4 +508,115 @@ Les retours personnels de chaque membre sont recueillis dans `docs/dossier/retou
 | BC04 — Pilotage & communication | KPI (§ 9), SLO (§ 8), documentation (portail, dictionnaire), gestion des risques (post-mortem) et dette technique (§ 12) |
 
 
-**Annexes dans le dépôt** : `docs/adr/` (8 ADR), `docs/slo.md`, `docs/incident_runbook.md`, `docs/data_dictionary.md`, `quality/contracts/`, README (démarrage rapide, démo de soutenance) et portail de documentation (`make docs`, :8082).
+**Annexes dans le dépôt** : `docs/adr/` (8 ADR), `docs/slo.md`, `docs/incident_runbook.md`, `docs/data_dictionary.md`, `quality/contracts/`, README (parcours de vérification) et portail de documentation (`make docs`, :8082).
+
+# Annexe A — Preuves d'exécution
+
+Le projet est rendu sans soutenance. Cette annexe rassemble les preuves d'exécution, **captures réelles** prises le 2 décembre 2026 sur le poste de l'équipe (MacBook Apple Silicon, 24 Go, dont 10 Go pour Docker). La plateforme a été installée deux fois depuis zéro par `make clean && make demo`, avec le pack complet du professeur. Les captures (A.3 à A.6) ont été prises sur la première installation, entre 18 h 14 et 18 h 21. Les durées (A.1) et la sortie du contrôle (A.2) viennent de la seconde, lancée à 18 h 23 et terminée sans erreur. Le correcteur peut reproduire chaque preuve en suivant le README (« Parcours de vérification »).
+
+## A.1 Installation de bout en bout : durées de `make demo`
+
+Run final `make clean && make demo` (volumes effacés, images déjà construites) ; fichier `reports/demo_timings.md` produit par le script.
+
+| Étape | Durée |
+|---|---|
+| 1. Prérequis (Docker, .env, pack du prof) | 0m01s |
+| 2. Construction et démarrage des 16 services (make up) | 0m15s |
+| 3. Attente des services (bucket MinIO, Airflow) | 0m03s |
+| 4. Chargement historique du pack -> Bronze (make load-history) | 0m18s |
+| 5. Rejeu du clickstream via Kafka (1 M évts) jusqu'au lag 0 | 8m18s |
+| 6. Batch quotidien 2026-08-25..31 : dbt, qualité, publication (make backfill) | 9m28s |
+| 7. Entraînement du forecast + MLflow (make train) | 0m12s |
+| 8. Inférence batch J+1..J+7 (make predict) | 0m02s |
+| 9. Dashboard Metabase (make bi-setup) | 0m59s |
+| 10. Vérification de bout en bout (make e2e-check) | 0m06s |
+| **Total** | **19m42s** |
+
+## A.2 Contrôle de bout en bout : `make e2e-check`
+
+Sortie du contrôle exécuté par `make demo` (étape 10). Il vérifie chaque couche : volumes Bronze attendus après effacements RGPD, aucune perte de clickstream (Bronze + DLQ = 1 000 000), tables Gold, contrats qualité et publication vers Metabase.
+
+```
+1. Bronze (Delta sur s3://lakehouse )
+  RGPD : 985 client(s) effacé(s) -> attendu customers 99015, customer_updates 49534
+  [OK] customers             99015 lignes x 7 snapshot(s) (attendu 99015)
+  [OK]                   RGPD : 0 ligne(s) rattachée(s) à un client effacé
+  [OK] products              20000 lignes x 7 snapshot(s) (attendu 20000)
+  [OK] stores                  200 lignes x 7 snapshot(s) (attendu 200)
+  [OK] orders               500000 lignes (attendu 500000)
+  [OK]                   RGPD : 0 ligne(s) rattachée(s) à un client effacé
+  [OK] order_items         1000000 lignes (attendu 1000000)
+  [OK] pos_sales            500000 lignes (attendu 500000)
+  [OK]                   RGPD : 0 ligne(s) rattachée(s) à un client effacé
+  [OK] returns              100000 lignes (attendu 100000)
+  [OK] gl_entries           100000 lignes (attendu 100000)
+  [OK] customer_updates      49534 lignes (attendu 49534)
+  [OK] clickstream          995025 événements : 995025 event_id distincts, 0 doublon(s) at-least-once (dédoublonnés en Silver) ; + 4975 en DLQ = 1000000 / 1000000 rejoués
+  [OK]                   RGPD : 0 événement(s) de clients effacés en attente de purge
+2. Silver / Gold ( /opt/lake/warehouse_dev.duckdb )
+  [OK] 28 tables Silver/Gold
+       gold.dim_channel                    4
+       gold.dim_customer               99016
+       gold.dim_date                    1095
+       gold.dim_product                20000
+       gold.dim_store                    200
+       gold.fct_order_lines          1000000
+       gold.fct_orders                500000
+       gold.fct_returns                96991
+       gold.fct_sales                 500000
+       gold.fct_web_funnel_daily        9120
+       gold.forecast_demand               42
+       gold.kpi_channel_daily           2432
+       gold.kpi_daily                    608
+       quarantaine returns/return_on_cancelled_order : 3009
+  [OK] dernier kpi_daily : (datetime.date(2026, 8, 31), Decimal('364912.93'), 686, 315.8174052478134, 0.028145161193541275, 0.24867724867724866)
+  [OK] fct_web_funnel_daily : 9120 lignes (clickstream arrivé jusqu'à Gold)
+3. Qualité (dernier rapport GE)
+  [OK] quality_2026-08-31.json : 12/12 contrats OK 
+  [OK] couverture Gold 100% (objectif > 80 %)
+4. Serving Postgres (Metabase)
+  [OK] 13 tables publiées dans serving.gold
+RÉSULTAT : OK
+```
+
+## A.3 Orchestration : DAG `neoretail_batch_daily`
+
+Les 7 runs du backfill (25 au 31/08) sont verts. On y voit les 16 tâches, dont `rgpd_erasure`, et une durée moyenne de 1 min 16 par run.
+
+![Airflow : grille du DAG batch, 7 runs verts](img/preuves/airflow_dag.png){width=100%}
+
+## A.4 Machine learning : run MLflow et modèle promu
+
+Le run `hgb_omnichannel_category_daily` a passé la gate (tag `promoted: true`) et il est enregistré comme version 1 de `neoretail_demand_forecast`. MAPE : 4,79 %, contre 6,89 % pour le naïf J-7 et 4,81 % pour la moyenne mobile sur 28 jours.
+
+![MLflow : run d'entraînement, métriques et modèle enregistré](img/preuves/mlflow_run.png){width=100%}
+
+## A.5 Restitution : dashboard Metabase
+
+Dashboard « NeoRetail — Pilotage », provisionné par `make bi-setup`. Il lit le schéma `gold` de `serving` avec le rôle `bi_reader`.
+
+![Metabase : dashboard de pilotage, 5 KPI](img/preuves/metabase.png){width=86%}
+
+## A.6 Observabilité : incident A, alerte FIRING puis RESOLVED
+
+Après les captures précédentes, `make incident-stream` a arrêté le consumer et renvoyé 60 000 événements.
+
+- **Détection** : `ClickstreamConsumerDown` est passée en FIRING 1 min 05 après le lancement de l'incident, puis a été notifiée au webhook `alert-sink`.
+- **Reprise** : `make recover-stream` a vidé le backlog en 22 s. L'alerte est repassée en RESOLVED au cycle d'évaluation suivant.
+- **Effet secondaire visible** : sur la seconde capture, `ClickstreamLatencyHigh` est en *pending*. Les événements restés en attente dans Kafka pendant la panne ont une latence élevée. L'alerte ne s'est pas déclenchée.
+
+![Grafana : ClickstreamConsumerDown en FIRING pendant la panne](img/preuves/grafana_firing.png){width=92%}
+
+![Grafana : retour à la normale après make recover-stream](img/preuves/grafana_resolved.png){width=92%}
+
+Notifications reçues par le webhook (`data/alerts/alerts.jsonl`, heures UTC) :
+
+```
+2026-12-02T17:16:40Z FIRING ClickstreamConsumerDown critical startsAt 2026-12-02T17:16:30Z
+2026-12-02T17:21:40Z RESOLVED ClickstreamConsumerDown critical startsAt 2026-12-02T17:16:30Z
+```
+
+Après la reprise, `make e2e-check` restait OK :
+
+- les 60 000 événements renvoyés sont en Bronze, dont 59 688 doublons at-least-once, absorbés en Silver (`fct_web_funnel_daily` reste à 9 120 lignes) ;
+- 594 de ces événements appartenaient à des clients effacés. Le contrôle les signale comme « en attente de purge », sans bloquer : la tâche `rgpd_erasure` du run suivant les anonymise, et Silver les anonymise déjà (§ 7.1).

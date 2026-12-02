@@ -1,17 +1,15 @@
 # Organisation de l'équipe (4 personnes)
 
-La répartition est alignée sur le barème (100 pts). Chacun est **propriétaire** de son périmètre, c'est-à-dire qu'il code, documente et présente sa partie. Tout le monde relit les PR des autres, avec au moins 1 review avant de merger sur `main`.
+La répartition est alignée sur le barème (100 pts). Chacun est **propriétaire** de son périmètre, c'est-à-dire qu'il code et documente sa partie. Tout le monde relit les PR des autres, avec au moins 1 review avant de merger sur `main`.
 
-| | Membre (répartition retenue, à valider par l'équipe) | Rôle | Périmètre (dossiers) | Barème |
+| | Membre (répartition validée par l'équipe) | Rôle | Périmètre (dossiers) | Barème |
 |---|---|---|---|---|
 | **A** | Hadrien Lennon | Architecte / DevOps | `infra/`, `docker-compose.yml`, CI, dossier d'architecture (`docs/dossier/`), ADR, sécurité et RGPD, observabilité | 15 + 10 = 25 |
 | **B** | Enzo Michon | Ingestion | `dags/`, `src/neoretail/`, `streaming/` | 12 + 12 = 24 |
 | **C** | Benoit Rousseau | Analytics engineer | `dbt/`, `quality/`, dictionnaire de données | 14 + 10 = 24 |
 | **D** | Ahmed Sfaxi | Data scientist / MLOps et BI | `ml/`, `bi/` (publication serving, dashboard Metabase), `scripts/make_pack_sample.py` | 14 + 8 = 22 |
 
-Encadrant : **Foued Derraz**. La soutenance (5 pts), le dossier PDF et le post-mortem se font à 4.
-
-**Soutenance** : Hadrien (contexte, architecture, sécurité/RGPD, conclusion SLO + post-mortem) · Enzo (ingestion batch/streaming, incident A) · Benoit (Gold, qualité, incident B) · Ahmed (forecast MLflow, dashboard Metabase).
+Encadrant : **Foued Derraz**. Pas de soutenance : le projet est rendu sous forme de dossier d'architecture PDF, post-mortem et dépôt Git. Le dossier et le post-mortem se font à 4.
 
 ## Planning
 
@@ -24,7 +22,7 @@ Encadrant : **Foued Derraz**. La soutenance (5 pts), le dossier PDF et le post-m
 | S4 | Qualité | Alertes Grafana sur le résultat GE | Tests d'idempotence | Contrats et GE > 80 % de Gold, data docs publiées | Tests de dérive de données |
 | S5 | ML | Image ML et reproductibilité | Appui | Semantic layer (`kpi_daily`) | Baseline, puis modèle avec **MAPE < 15 %** et registry MLflow |
 | S6 | BI | SLO mesurés (`docs/slo.md`) | Tests d'acceptation SLA | Dashboards Metabase (3–5 KPI) | Dashboard forecast vs réalisé |
-| S7–8 | Durcissement | Dossier PDF (L1), CI verte | Incident simulé et reprise (démo) | Dictionnaire de données final | Répétition de la soutenance, post-mortem |
+| S7–8 | Durcissement | Dossier PDF (L1), CI verte | Incident simulé et reprise (démo) | Dictionnaire de données final | Post-mortem, preuves d'exécution |
 
 ## Points ouverts à traiter
 

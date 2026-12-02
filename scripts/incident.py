@@ -1,4 +1,4 @@
-"""Simulation d'incidents pour la démo (soutenance L8). Voir docs/incident_runbook.md.
+"""Simulation d'incidents pour la démonstration (L8). Voir docs/incident_runbook.md.
 
   corrupt-delivery : une livraison quotidienne corrompue arrive en Bronze. Une part des ventes magasin du jour
                      référence un magasin inconnu (ex. magasin ouvert dans la caisse mais absent du référentiel).
